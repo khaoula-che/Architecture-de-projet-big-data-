@@ -80,6 +80,11 @@ qualite:
 validation:
   tolerance_tn: 1.0      # écart tn <= 1 °C -> ECART (pas KO) : minimum de 24 relevés horaires
                          # contre minimum officiel continu (mesuré palier 100 : écarts 0,1 à 0,9 °C)
+                         # -> cohérence tn, et concordance tx/tn dans les deux sens (palier 500 : 8 cas de -0,2 à -0,9)
+  tolerance_concordance: 3.0   # D35 corrigée (palier 500) : concordance tx et tn -> ECART si l'écart
+                               # va dans le sens attendu (notre tx plus froide, notre tn plus chaude :
+                               # 24 relevés horaires ratent le vrai extrême) et vaut au plus 3 °C
+                               # (mesuré palier 500 : jusqu'à 2,5 °C). Ou écart <= tolerance_tn dans les deux sens. Sinon KO.
 
 # Définition des épisodes extrêmes (décisions D19 à D22)
 episodes:

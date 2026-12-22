@@ -70,6 +70,11 @@ def creer_spark():
              .config("spark.sql.session.timeZone", "UTC")
              # Un texte non convertible (ex. "mq") donne NULL au lieu d'arreter le programme
              .config("spark.sql.ansi.enabled", "false")
+             # D36 (palier 500) : avec 1 Go par defaut, Spark choisissait seul de diffuser (broadcast)
+             # une grosse table et manquait de memoire. On donne 4 Go au driver (reglable), et seules
+             # les petites tables marquees F.broadcast (referentiel, liste des mois) sont diffusees.
+             .config("spark.driver.memory", os.environ.get("SPARK_DRIVER_MEMORY", "4g"))
+             .config("spark.sql.autoBroadcastJoinThreshold", "-1")
              .getOrCreate())
     spark.sparkContext.setLogLevel("ERROR")
     return spark

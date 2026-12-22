@@ -42,6 +42,7 @@ VALIDES = ["OK", "SUSPECT"]       # D22 : SUSPECT utilise mais signale
 MANQUANTS = ["ABSENT", "INVALIDE"]
 EPS = 0.05                        # tolerance pour comparer des nombres a virgule
 TOL_TN = CONFIG["validation"]["tolerance_tn"]   # D35 : petit ecart tn -> ECART, pas KO
+TOL_CONC = CONFIG["validation"]["tolerance_concordance"]   # D35 corrigee (palier 500)
 
 
 def creer_spark():
@@ -50,6 +51,7 @@ def creer_spark():
     b = (SparkSession.builder.appName("build_gold")
          .master(os.environ.get("SPARK_MASTER", "local[*]"))
          .config("spark.sql.session.timeZone", "UTC")
+         .config("spark.driver.memory", os.environ.get("SPARK_DRIVER_MEMORY", "4g"))   # D36
          # Le Gold est recalcule en entier : on remplace toute la table
          .config("spark.sql.sources.partitionOverwriteMode", "static"))
     # Mesures (S3) : journal d'execution Spark (duree, shuffle, spill) si demande
@@ -182,11 +184,20 @@ def validation(spark, recs, silver):
                     F.col("tn_min") >= F.col("api_tn_min") - EPS,
                     F.col("tn_min") >= F.col("api_tn_min") - TOL_TN))
         # concordance : si le jour du record est dans nos donnees, meme valeur
+        # ECART (D35) : petit ecart dans les deux sens (<= TOL_TN, bruit entre deux calculs)
+        # OU ecart dans le sens attendu (24 releves horaires ratent le vrai extreme) <= TOL_CONC.
+        # concordance tx : sens attendu = notre tx plus froide que le record
         .withColumn("concordance_tx", verdict("notre_tx_ce_jour", "api_tx_max",
-                    F.abs(F.col("notre_tx_ce_jour") - F.col("api_tx_max")) <= EPS))
+                    F.abs(F.col("notre_tx_ce_jour") - F.col("api_tx_max")) <= EPS,
+                    (F.abs(F.col("notre_tx_ce_jour") - F.col("api_tx_max")) <= TOL_TN)
+                    | ((F.col("notre_tx_ce_jour") < F.col("api_tx_max"))
+                       & (F.col("api_tx_max") - F.col("notre_tx_ce_jour") <= TOL_CONC))))
         .withColumn("concordance_tn", verdict("notre_tn_ce_jour", "api_tn_min",
                     F.abs(F.col("notre_tn_ce_jour") - F.col("api_tn_min")) <= EPS,
-                    F.abs(F.col("notre_tn_ce_jour") - F.col("api_tn_min")) <= TOL_TN)))
+                    # sens attendu = notre tn plus chaude que le record
+                    (F.abs(F.col("notre_tn_ce_jour") - F.col("api_tn_min")) <= TOL_TN)
+                    | ((F.col("notre_tn_ce_jour") > F.col("api_tn_min"))
+                       & (F.col("notre_tn_ce_jour") - F.col("api_tn_min") <= TOL_CONC)))))
 
 
 def main():

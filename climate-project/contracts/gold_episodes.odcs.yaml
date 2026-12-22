@@ -10,7 +10,7 @@ apiVersion: v3.0.2
 kind: DataContract
 id: gold-episodes-extremes
 name: Gold - episodes extremes, records et validation
-version: 1.2.0
+version: 1.3.0
 status: active
 domain: climat
 dataProduct: extremes-climatiques-france
@@ -177,8 +177,8 @@ schema:
       - { name: mois_calendaire, logicalType: integer, required: true, primaryKey: true, primaryKeyPosition: 2 }
       - { name: coherence_tx, logicalType: string, description: "OK / KO / NA" }
       - { name: coherence_tn, logicalType: string, description: "OK / ECART / KO / NA (ECART : écart <= 1 °C, D35)" }
-      - { name: concordance_tx, logicalType: string, description: "OK / KO / NA (NA : record hors de nos années)" }
-      - { name: concordance_tn, logicalType: string, description: "OK / ECART / KO / NA (ECART : écart <= 1 °C, D35)" }
+      - { name: concordance_tx, logicalType: string, description: "OK / ECART / KO / NA (ECART : écart <= 1 °C, ou notre tx plus froide de 3 °C au plus, D35) ; NA : record hors de nos années" }
+      - { name: concordance_tn, logicalType: string, description: "OK / ECART / KO / NA (ECART : écart <= 1 °C, ou notre tn plus chaude de 3 °C au plus, D35)" }
     quality:
       - name: aucun_ko
         type: sql
