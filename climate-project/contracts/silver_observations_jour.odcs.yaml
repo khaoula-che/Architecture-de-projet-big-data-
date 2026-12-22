@@ -8,7 +8,7 @@ apiVersion: v3.0.2
 kind: DataContract
 id: silver-observations-jour
 name: Silver - observations journalieres
-version: 1.1.0
+version: 1.2.0
 status: active
 domain: climat
 dataProduct: extremes-climatiques-france
@@ -175,6 +175,13 @@ schema:
           SELECT COUNT(*) FROM silver_observations_jour
           WHERE qc_tx = 'OK' AND qc_tn = 'OK' AND tn > tx
         mustBe: 0
+      - name: q4_amplitude_possible
+        type: sql
+        description: "Q4 (D34) : si tx et tn sont OK, alors tx - tn <= 30 °C"
+        query: >
+          SELECT COUNT(*) FROM silver_observations_jour
+          WHERE qc_tx = 'OK' AND qc_tn = 'OK' AND tx - tn > 30
+        mustBe: 0
       - name: absence_different_de_zero
         type: sql
         description: "Une pluie ABSENT reste NULL (jamais 0)"
@@ -222,9 +229,9 @@ customProperties:
   - property: dependances
     value: "Bronze v2_journaliere (contrat bronze-v2-journaliere) + Bronze ref_stations (dernière version)"
   - property: seuils
-    value: "Définis dans config.yaml (section qualite) : temp_min -50, temp_max 55, pluie_suspecte 500 mm"
+    value: "Définis dans config.yaml (section qualite) : temp_min -50, temp_max 55, pluie_suspecte 500 mm, amplitude_max 30 °C (D34)"
   - property: tests
-    value: "climate-project/tests/test_silver_qualite.py (11 tests : Q1, Q2, Q3, Q6, absence, doublon, quarantaine, bilan)"
+    value: "climate-project/tests/test_silver_qualite.py (13 tests : Q1, Q2, Q3, Q4, Q6, absence, doublon, quarantaine, bilan)"
   - property: questionsOuvertes
     value: >
       Bornes horaires de la « journée » de l'API (0h-24h ou jour climatologique

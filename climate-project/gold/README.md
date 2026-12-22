@@ -51,6 +51,7 @@ Une ligne = une station × un mois du calendrier : jour le plus chaud, nuit la p
 |---|---|---|
 | **Cohérence** | Nos valeurs dépassent-elles un record historique (depuis 1941) ? Elles ne doivent jamais le faire | OK / KO |
 | **Concordance** | Quand le record date d'une de nos années, notre valeur ce jour-là est-elle identique ? | OK / KO / NA (record hors de nos années) |
+| **ECART (tn, D35)** | Écart sur tn ≤ 1 °C : minimum de 24 relevés horaires (nous) contre minimum officiel continu (API) | compté à part, pas KO |
 
 Les records de l'API viennent de la même source (v2) : c'est un **contrôle de cohérence de la chaîne** API → Bronze → Silver → Gold, pas une référence indépendante.
 

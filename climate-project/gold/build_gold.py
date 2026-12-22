@@ -41,6 +41,7 @@ EXPERIMENTAUX = [t for t in TYPES if t not in PUBLIES]
 VALIDES = ["OK", "SUSPECT"]       # D22 : SUSPECT utilise mais signale
 MANQUANTS = ["ABSENT", "INVALIDE"]
 EPS = 0.05                        # tolerance pour comparer des nombres a virgule
+TOL_TN = CONFIG["validation"]["tolerance_tn"]   # D35 : petit ecart tn -> ECART, pas KO
 
 
 def creer_spark():
@@ -155,30 +156,37 @@ def validation(spark, recs, silver):
                       F.col("tnn_min").cast("double").alias("api_tn_min"),
                       F.to_date("tnn_min_date").alias("api_tn_min_date")))
     # notre valeur le jour du record de l'API (si ce jour est dans nos donnees)
-    tx_jour = silver.select("station_id", F.col("date").alias("api_tx_max_date"),
-                            F.col("tx").alias("notre_tx_ce_jour"))
-    tn_jour = silver.select("station_id", F.col("date").alias("api_tn_min_date"),
-                            F.col("tn").alias("notre_tn_ce_jour"))
+    # seulement si notre valeur est utilisable (OK ou SUSPECT) : une valeur INVALIDE (ex. Q4, D34)
+    # n'est pas comparee, la concordance devient NA
+    tx_jour = silver.where(F.col("qc_tx").isin(VALIDES)).select(
+        "station_id", F.col("date").alias("api_tx_max_date"), F.col("tx").alias("notre_tx_ce_jour"))
+    tn_jour = silver.where(F.col("qc_tn").isin(VALIDES)).select(
+        "station_id", F.col("date").alias("api_tn_min_date"), F.col("tn").alias("notre_tn_ce_jour"))
     v = (recs.select("station_id", "nom_station", "mois_calendaire", "annees_couvertes",
                      "tx_max", "tn_min")
              .join(api, ["station_id", "mois_calendaire"], "left")
              .join(tx_jour, ["station_id", "api_tx_max_date"], "left")
              .join(tn_jour, ["station_id", "api_tn_min_date"], "left"))
 
-    def verdict(a, b, ok):
-        return F.when(F.col(a).isNull() | F.col(b).isNull(), "NA").when(ok, "OK").otherwise("KO")
+    def verdict(a, b, ok, ecart=None):
+        v = F.when(F.col(a).isNull() | F.col(b).isNull(), "NA").when(ok, "OK")
+        if ecart is not None:             # D35 : ecart connu et borne -> statut a part, visible
+            v = v.when(ecart, "ECART")
+        return v.otherwise("KO")
 
     return (v
         # coherence : nos extremes ne depassent jamais les records historiques
         .withColumn("coherence_tx", verdict("tx_max", "api_tx_max",
                     F.col("tx_max") <= F.col("api_tx_max") + EPS))
         .withColumn("coherence_tn", verdict("tn_min", "api_tn_min",
-                    F.col("tn_min") >= F.col("api_tn_min") - EPS))
+                    F.col("tn_min") >= F.col("api_tn_min") - EPS,
+                    F.col("tn_min") >= F.col("api_tn_min") - TOL_TN))
         # concordance : si le jour du record est dans nos donnees, meme valeur
         .withColumn("concordance_tx", verdict("notre_tx_ce_jour", "api_tx_max",
                     F.abs(F.col("notre_tx_ce_jour") - F.col("api_tx_max")) <= EPS))
         .withColumn("concordance_tn", verdict("notre_tn_ce_jour", "api_tn_min",
-                    F.abs(F.col("notre_tn_ce_jour") - F.col("api_tn_min")) <= EPS)))
+                    F.abs(F.col("notre_tn_ce_jour") - F.col("api_tn_min")) <= EPS,
+                    F.abs(F.col("notre_tn_ce_jour") - F.col("api_tn_min")) <= TOL_TN)))
 
 
 def main():
@@ -231,7 +239,7 @@ def main():
     for c in ["coherence_tx", "coherence_tn", "concordance_tx", "concordance_tn"]:
         n = {r[c]: r["count"] for r in v.groupBy(c).count().collect()}
         ko += n.get("KO", 0)
-        print(f"  {c:<15} OK={n.get('OK', 0):<4} KO={n.get('KO', 0):<4} NA={n.get('NA', 0)}")
+        print(f"  {c:<15} OK={n.get('OK', 0):<5} ECART={n.get('ECART', 0):<4} KO={n.get('KO', 0):<4} NA={n.get('NA', 0)}")
 
     spark.stop()
     print(f"\nBilan : {'VALIDE' if ko == 0 else 'A VERIFIER'} ({ko} KO)")

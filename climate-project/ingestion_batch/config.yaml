@@ -5,8 +5,8 @@ source: climato                      # nom de la source, écrit dans la colonne 
 
 api:
   base_url: https://climato.chom.engineering
-  timeout_s: 60                      # temps d'attente max d'une réponse (secondes)
-  tentatives: 3                      # nombre d'essais si l'API répond 503
+  timeout_s: 15                      # temps d'attente max d'une réponse (secondes) - valeur conseillee par la doc de l'API
+  tentatives: 2                      # 1 essai + 1 seul reessai (doc de l'API : un seul retry apres 2 s sur 503)
   pause_s: 2                         # pause entre deux essais (secondes)
 
 # Identifiants entre guillemets : sinon "07015" deviendrait le nombre 7015
@@ -72,7 +72,14 @@ qualite:
   temp_min: -50          # en dessous : température impossible -> INVALIDE
   temp_max: 55           # au-dessus : température impossible -> INVALIDE
   pluie_suspecte: 500    # au-dessus (mm en un jour) : à vérifier -> SUSPECT
+  amplitude_max: 30      # D34 : tx - tn au-dessus (°C) : journée impossible -> tx et tn INVALIDE
+                         #       (mesuré au palier 100 : max réel 29,4 ; au-dessus, que des erreurs)
 
+
+# Validation du Gold avec /v2/records (D35)
+validation:
+  tolerance_tn: 1.0      # écart tn <= 1 °C -> ECART (pas KO) : minimum de 24 relevés horaires
+                         # contre minimum officiel continu (mesuré palier 100 : écarts 0,1 à 0,9 °C)
 
 # Définition des épisodes extrêmes (décisions D19 à D22)
 episodes:

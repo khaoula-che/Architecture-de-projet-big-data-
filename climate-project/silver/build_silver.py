@@ -33,6 +33,7 @@ RAPPORT = PROJET / CONFIG["chemins"]["rapport_silver"]
 T_MIN = CONFIG["qualite"]["temp_min"]
 T_MAX = CONFIG["qualite"]["temp_max"]
 PLUIE_SUSPECTE = CONFIG["qualite"]["pluie_suspecte"]
+AMPLITUDE_MAX = CONFIG["qualite"]["amplitude_max"]      # D34 (Q4)
 
 MESURES_QC = ["tx", "tn", "rr"]
 ETATS_QC = ["ok", "suspect", "invalide", "absent"]
@@ -179,6 +180,7 @@ def main():
                            .withColumn("_rang", F.row_number().over(w)).where("_rang = 1"))
 
     # Etape E : controles de qualite par mesure, puis Q2 (tn > tx -> les deux INVALIDE)
+    #           et Q4 (tx - tn > amplitude_max -> les deux INVALIDE, D34)
     silver = gardees
     for m in MESURES_QC:
         silver = silver.withColumn(f"qc_{m}", qc(m))
@@ -186,7 +188,13 @@ def main():
         .withColumn("_q2", (F.col("qc_tx") == "OK") & (F.col("qc_tn") == "OK")
                            & (F.col("tn").cast("double") > F.col("tx").cast("double")))
         .withColumn("qc_tx", F.when(F.col("_q2"), "INVALIDE").otherwise(F.col("qc_tx")))
-        .withColumn("qc_tn", F.when(F.col("_q2"), "INVALIDE").otherwise(F.col("qc_tn"))))
+        .withColumn("qc_tn", F.when(F.col("_q2"), "INVALIDE").otherwise(F.col("qc_tn")))
+        # Q4 (D34) : un ecart de plus de 30 degres entre tn et tx le meme jour est impossible
+        # (ex. Lille 28/05/2005 : tx 46,9 / tn 11,9). La valeur n'est pas modifiee, seul son statut.
+        .withColumn("_q4", (F.col("qc_tx") == "OK") & (F.col("qc_tn") == "OK")
+                           & (F.col("tx").cast("double") - F.col("tn").cast("double") > AMPLITUDE_MAX))
+        .withColumn("qc_tx", F.when(F.col("_q4"), "INVALIDE").otherwise(F.col("qc_tx")))
+        .withColumn("qc_tn", F.when(F.col("_q4"), "INVALIDE").otherwise(F.col("qc_tn"))))
 
     # Colonnes finales (format LARGE, types corrects)
     silver = silver.select(

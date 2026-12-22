@@ -1,9 +1,9 @@
 """
 test_silver_qualite.py - Verifie que les regles de qualite du Silver fonctionnent.
 
-Fabrique un petit Bronze de TEST (10 lignes piegees) dans un dossier temporaire,
+Fabrique un petit Bronze de TEST (12 lignes piegees) dans un dossier temporaire,
 lance build_silver.py dessus (copie isolee : les vraies donnees ne sont PAS touchees),
-puis verifie chaque regle : Q1, Q2, Q3, Q6, absence, conversion, pluie suspecte,
+puis verifie chaque regle : Q1, Q2, Q3, Q4, Q6, absence, conversion, pluie suspecte,
 dedoublonnage et reconciliation.
 
 Usage (depuis la racine du depot) :
@@ -23,7 +23,7 @@ PROJET = Path(__file__).resolve().parent.parent          # dossier climate-proje
 BATCH = "v2j_07486_2003-08-01_2003-09-01"                # periode du batch : aout 2003
 REF_BATCH = "ref_stations_test"
 
-# Les 10 lignes piegees : (ic_id, date, tx, tn, rr)
+# Les 12 lignes piegees : (ic_id, date, tx, tn, rr)
 LIGNES = [
     ("07486", "2003-08-12", "38.6", "17.4", "0.0"),    # 1  aucun piege
     ("07486", "2003-08-13", "61.0", "18.0", "0.0"),    # 2  Q1 : tx impossible
@@ -35,6 +35,8 @@ LIGNES = [
     ("99999", "2003-08-18", "35.0", "17.0", "0.0"),    # 8  Q6 : station inconnue
     ("07486", "2003-13-45", "35.0", "17.0", "0.0"),    # 9  Q3 : date illisible
     ("07486", "2003-07-15", "35.0", "17.0", "0.0"),    # 10 Q3 : hors periode du batch
+    ("07486", "2003-08-19", "48.7", "12.5", "0.0"),    # 11 Q4 : ecart 36,2 (cas Lille 27/05/2005)
+    ("07486", "2003-08-20", "2.5", "-26.9", "0.0"),    # 12 Q4 : ecart 29,4 (vraie journee, Source du Doubs)
 ]
 
 SCHEMA_BRONZE = ("ic_id string, mfid string, date string, tx string, tn string, tm string, "
@@ -134,9 +136,14 @@ def main():
              lambda: "illisible" in quar[9]),
             ("10 date 15/07 hors periode -> quarantaine Q3",
              lambda: "hors periode" in quar[10]),
-            ("Bilan : 10 = 6 Silver + 1 doublon + 3 quarantaine, PUBLIE",
+            ("11 Q4 ecart 36,2 -> qc_tx et qc_tn INVALIDE (valeur gardee)",
+             lambda: d("2003-08-19")["qc_tx"] == "INVALIDE" and d("2003-08-19")["qc_tn"] == "INVALIDE"
+                     and d("2003-08-19")["tx"] == 48.7),
+            ("12 Q4 ecart 29,4 (vraie journee) -> reste OK",
+             lambda: d("2003-08-20")["qc_tx"] == "OK" and d("2003-08-20")["qc_tn"] == "OK"),
+            ("Bilan : 12 = 8 Silver + 1 doublon + 3 quarantaine, PUBLIE",
              lambda: (rapport["lignes_bronze"], rapport["lignes_silver"], rapport["doublons"],
-                      rapport["quarantaine"], rapport["statut"]) == ("10", "6", "1", "3", "PUBLIE")),
+                      rapport["quarantaine"], rapport["statut"]) == ("12", "8", "1", "3", "PUBLIE")),
         ]
         resultats = [verifier(nom, cond) for nom, cond in tests]
 

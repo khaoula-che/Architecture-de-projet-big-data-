@@ -168,7 +168,11 @@ def main():
 
     # 1. Referentiel des stations : un batch par jour d'extraction
     jour = date.today().isoformat()
-    r = traiter(log, f"ref_stations_{jour}", "ref_stations", "/ref/stations", {}, pagine=False)
+    # Par defaut, /ref/stations ne rend que les stations actives depuis 365 jours :
+    # on demande les stations actives depuis le debut de nos periodes, pour garder les stations fermees (D33).
+    actif_depuis = min(p["debut"] for p in CONFIG["periodes"])
+    r = traiter(log, f"ref_stations_{jour}", "ref_stations", "/ref/stations",
+                {"actif_depuis": actif_depuis}, pagine=False)
     bilan[r] += 1
 
     # 2. Mesures journalieres : un batch par station et par periode

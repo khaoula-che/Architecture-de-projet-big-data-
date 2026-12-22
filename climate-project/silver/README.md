@@ -35,6 +35,7 @@ Une ligne = une station × un jour, avec une colonne par mesure.
 | Q1 | `tx` ou `tn` hors de [−50 ; 55] °C, `rr` < 0 | `INVALIDE` |
 | Q1 | `rr` > 500 mm en un jour | `SUSPECT` |
 | Q2 | `tn` > `tx` le même jour | `tx` et `tn` `INVALIDE` |
+| Q4 | `tx` − `tn` > 30 °C le même jour (D34) | `tx` et `tn` `INVALIDE` |
 | Q3 | date illisible ou hors période du batch | ligne en **quarantaine** |
 | Q6 | station absente du référentiel | ligne en **quarantaine** |
 
