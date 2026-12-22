@@ -129,20 +129,24 @@ def records(silver):
     s = silver.withColumn("mois_calendaire", F.month("date"))
     cles = ["station_id", "mois_calendaire"]
 
-    def extreme(m, nom, plus_grand):
-        ordre = F.col(m).desc() if plus_grand else F.col(m).asc()
-        w = Window.partitionBy(*cles).orderBy(ordre, F.col("date").asc())
-        return (s.where(F.col(f"qc_{m}").isin(VALIDES))
-                 .withColumn("_r", F.row_number().over(w)).where("_r = 1")
-                 .select(*cles, F.col(m).alias(nom), F.col("date").alias(f"{nom}_date")))
+    # Piste 1 : les 3 records en UNE seule passe (un seul regroupement, donc un seul shuffle),
+    # au lieu de 3 fenetres + 3 jointures. Pour chaque mesure, on garde la plus petite
+    # "cle" (valeur ordonnee, date) : c'est le record, et en cas d'egalite le jour le plus ancien
+    # (meme regle qu'avant). Seules les valeurs utilisables (OK, SUSPECT) comptent.
+    def record(m, plus_grand):
+        ordre = -F.col(m) if plus_grand else F.col(m)
+        return F.min(F.when(F.col(f"qc_{m}").isin(VALIDES) & F.col(m).isNotNull(),
+                            F.struct(ordre.alias("o"), F.col("date").alias("d"), F.col(m).alias("v"))))
 
-    base = s.groupBy(*cles, "nom_station").agg(
+    r = s.groupBy(*cles, "nom_station").agg(
         F.count("*").alias("n_jours"),
         F.concat_ws(",", F.array_sort(F.collect_set(F.year("date").cast("string"))))
-         .alias("annees_couvertes"))
-    return (base.join(extreme("tx", "tx_max", True), cles, "left")
-                .join(extreme("tn", "tn_min", False), cles, "left")
-                .join(extreme("rr", "rr_max", True), cles, "left"))
+         .alias("annees_couvertes"),
+        record("tx", True).alias("_tx"), record("tn", False).alias("_tn"), record("rr", True).alias("_rr"))
+    return r.select(*cles, "nom_station", "n_jours", "annees_couvertes",
+                    F.col("_tx.v").alias("tx_max"), F.col("_tx.d").alias("tx_max_date"),
+                    F.col("_tn.v").alias("tn_min"), F.col("_tn.d").alias("tn_min_date"),
+                    F.col("_rr.v").alias("rr_max"), F.col("_rr.d").alias("rr_max_date"))
 
 
 # ---------- Produit 3 : validation avec /v2/records ----------
