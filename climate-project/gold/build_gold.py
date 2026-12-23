@@ -28,7 +28,9 @@ from pathlib import Path
 from pyspark.sql import SparkSession, Window, functions as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingestion_batch"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from extract_api import CONFIG, PROJET  # noqa: E402
+from lakehouse import TABLE_SILVER, avec_iceberg  # noqa: E402
 
 BRONZE = PROJET / CONFIG["chemins"]["bronze"]
 SILVER = PROJET / CONFIG["chemins"]["silver"]
@@ -48,7 +50,8 @@ TOL_CONC = CONFIG["validation"]["tolerance_concordance"]   # D35 corrigee (palie
 def creer_spark():
     # Ou tourne Spark : local[*] par defaut (tous les coeurs du Mac). Reglable sans
     # toucher au code : SPARK_MASTER=local[2] pour les mesures, spark://... sur le cluster.
-    b = (SparkSession.builder.appName("build_gold")
+    # I3 : Iceberg ajoute (le Gold lit la table Silver Iceberg)
+    b = (avec_iceberg(SparkSession.builder, os.environ.get("ICEBERG_ENTREPOT")).appName("build_gold")
          .master(os.environ.get("SPARK_MASTER", "local[*]"))
          .config("spark.sql.session.timeZone", "UTC")
          .config("spark.driver.memory", os.environ.get("SPARK_DRIVER_MEMORY", "4g"))   # D36
@@ -206,7 +209,7 @@ def validation(spark, recs, silver):
 
 def main():
     spark = creer_spark()
-    silver = (spark.read.parquet(str(SILVER / "observations_jour"))
+    silver = (spark.table(TABLE_SILVER)       # I3 : table Iceberg
                    .select("station_id", "nom_station", "departement", "latitude", "longitude",
                            "date", "tx", "qc_tx", "tn", "qc_tn", "rr", "qc_rr")
                    .cache())

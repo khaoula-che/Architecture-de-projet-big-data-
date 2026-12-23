@@ -19,6 +19,11 @@ ENTREPOT = PROJET / ICE["entrepot"]
 TABLE_SILVER = f"{CATALOGUE}.silver.observations_jour"
 
 
+def silver_par_chemin(spark, data):
+    """Lit la table Silver Iceberg directement par son dossier (utile aux tests)."""
+    return spark.read.format("iceberg").load(str(Path(data) / "iceberg" / "silver" / "observations_jour"))
+
+
 def avec_iceberg(builder, entrepot=None):
     """Ajoute Iceberg a un SparkSession.builder (entrepot modifiable pour les tests)."""
     # Le catalogue "hadoop" exige que le dossier de l'entrepot existe deja

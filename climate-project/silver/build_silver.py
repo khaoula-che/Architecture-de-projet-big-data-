@@ -234,13 +234,22 @@ def main():
     # Etape G (I2) : ecriture dans la table Iceberg
     existe = spark.catalog.tableExists(TABLE_SILVER)
     if tout or not existe:
-        # Creation / remplacement complet, partition cachee par mois (plus de colonnes annee/mois)
-        (silver.sortWithinPartitions("station_id", "date")
-               .writeTo(TABLE_SILVER).using("iceberg")
+        # Creation / remplacement complet, partition cachee par mois (plus de colonnes annee/mois).
+        # 1) table vide avec son ordre de tri, 2) ajout des donnees : Iceberg trie alors chaque
+        #    fichier par station et date (I3 : 227 Mo -> environ 108 Mo, meme contenu).
+        (silver.limit(0).writeTo(TABLE_SILVER).using("iceberg")
                .partitionedBy(MOIS_CACHE("date"))
                .tableProperty("write.distribution-mode", "hash")
+               # I3b : MERGE en "merge-on-read". Les lignes remplacees ou supprimees sont notees
+               # dans de petits fichiers de suppression : les fichiers des mois non touches
+               # (ex. juillet) ne sont plus reecrits. Le compactage les fusionne plus tard.
+               .tableProperty("format-version", "2")
+               .tableProperty("write.merge.mode", "merge-on-read")
+               .tableProperty("write.update.mode", "merge-on-read")
+               .tableProperty("write.delete.mode", "merge-on-read")
                .createOrReplace())
         spark.sql(f"ALTER TABLE {TABLE_SILVER} WRITE ORDERED BY station_id, date")
+        silver.writeTo(TABLE_SILVER).append()
     else:
         # MERGE limite aux mois touches (meme resultat que l'ancien remplacement des dossiers)
         liste_mois = sorted(r["a"] * 100 + r["m"] for r in mois.collect())
