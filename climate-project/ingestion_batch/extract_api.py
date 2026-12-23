@@ -30,6 +30,22 @@ COLONNES_LOG = ["batch_id", "endpoint", "station", "debut", "fin", "fichiers",
                 "checksum", "nb_lignes", "statut", "message", "maj_le"]
 
 
+def stations_du_perimetre():
+    """Liste des stations a telecharger selon le perimetre (tache A) :
+    'complet' = la liste ecrite par choisir_stations.py ; 'test' = les 10 stations du config."""
+    perimetre = os.environ.get("PERIMETRE", CONFIG.get("perimetre", "test"))
+    if perimetre == "test":
+        return perimetre, [str(s) for s in CONFIG["stations"]]
+    if perimetre != "complet":
+        sys.exit(f"Perimetre inconnu : {perimetre!r} (attendu : complet ou test)")
+    liste = PROJET / CONFIG["liste_stations"]
+    if not liste.exists():
+        sys.exit(f"Liste des stations absente : {liste}\n"
+                 f"Lancer d'abord : python3 ingestion_batch/choisir_stations.py")
+    with open(liste, newline="", encoding="utf-8") as f:
+        return perimetre, [l["ic_id"] for l in csv.DictReader(f)]
+
+
 def maintenant():
     """Date et heure actuelles en UTC."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -163,6 +179,8 @@ def traiter(log, batch_id, endpoint, chemin, params, station="", debut="", fin="
 
 # ---------- Programme principal ----------
 def main():
+    perimetre, stations = stations_du_perimetre()
+    print(f"Perimetre {perimetre} : {len(stations)} station(s) x {len(CONFIG['periodes'])} periode(s)")
     log = lire_log()
     bilan = {"RECU": 0, "IGNORE": 0, "ECHEC": 0}
 
@@ -177,7 +195,7 @@ def main():
 
     # 2. Mesures journalieres : un batch par station et par periode
     for p in CONFIG["periodes"]:
-        for s in CONFIG["stations"]:
+        for s in stations:
             batch_id = f"v2j_{s}_{p['debut']}_{p['fin']}"
             params = {"station": s, "from": p["debut"], "to": p["fin"]}
             r = traiter(log, batch_id, "v2_journaliere", "/v2/journaliere", params,
@@ -188,7 +206,7 @@ def main():
     
     # 3. Records de l'API (/v2/records) : un batch par station et par jour d'extraction.
     #    Reference de validation pour le Gold (records mensuels sur toute l'histoire).
-    for s in CONFIG["stations"]:
+    for s in stations:
         batch_id = f"v2r_{s}_{jour}"
         r = traiter(log, batch_id, "v2_records", "/v2/records", {"station": s},
                     station=s, pagine=False)

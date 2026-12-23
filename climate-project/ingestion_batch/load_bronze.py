@@ -10,6 +10,7 @@ Usage :
   python3 climate-project/ingestion_batch/load_bronze.py          # batchs RECU seulement
   python3 climate-project/ingestion_batch/load_bronze.py --tout   # recharge tout depuis la zone brute
 """
+import os
 import sys
 
 from pyspark.sql import SparkSession, functions as F
@@ -29,6 +30,10 @@ def creer_spark():
              # Ne remplacer QUE les dossiers _batch_id ecrits (S2 p.17)
              .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
              .config("spark.sql.session.timeZone", "UTC")
+             # D36 etendu au Bronze : depuis D37 la lecture est ~100 fois plus rapide, beaucoup plus
+             # de donnees passent en meme temps dans le tri avant l'ecriture, et 1 Go ne suffit plus
+             # ("Java heap space" constate le 23/12 avec --tout sur 2 888 stations).
+             .config("spark.driver.memory", os.environ.get("SPARK_DRIVER_MEMORY", "4g"))
              .getOrCreate())
     spark.sparkContext.setLogLevel("ERROR")
     return spark
