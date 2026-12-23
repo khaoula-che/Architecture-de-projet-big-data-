@@ -8,7 +8,7 @@ apiVersion: v3.0.2
 kind: DataContract
 id: silver-observations-jour
 name: Silver - observations journalieres
-version: 1.2.0
+version: 1.3.0
 status: active
 domain: climat
 dataProduct: extremes-climatiques-france
@@ -33,9 +33,13 @@ description:
 schema:
   # -------------------- Table principale --------------------
   - name: silver_observations_jour
-    physicalName: climate-project/data/silver/observations_jour
+    physicalName: lake.silver.observations_jour
     physicalType: table
-    description: Observations journalières nettoyées, une ligne par station et par jour.
+    description: >
+      Observations journalières nettoyées, une ligne par station et par jour.
+      Table Apache Iceberg (D38), rangée par année avec une partition cachée
+      years(date) (D39) : il n'y a plus de colonnes annee / mois. Les corrections
+      passent par MERGE sur la clé (station_id, date).
     dataGranularityDescription: "Une ligne = une station x un jour (format large)."
 
     properties:
@@ -51,7 +55,9 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 2
-        description: "Jour de la mesure. Bornes horaires de la journée : voir questionsOuvertes."
+        partitioned: true
+        partitionKeyPosition: 1
+        description: "Jour de la mesure. Sert aussi au rangement : partition cachée Iceberg years(date) (D39). Bornes horaires de la journée : voir questionsOuvertes."
 
       # --- Mesures (nombres) et leur contrôle qualité ---
       - name: tx
@@ -130,17 +136,6 @@ schema:
         required: true
         description: "Date et heure UTC du traitement Silver."
 
-      # --- Rangement ---
-      - name: annee
-        logicalType: integer
-        partitioned: true
-        partitionKeyPosition: 1
-        description: "Année de date (partition)."
-      - name: mois
-        logicalType: integer
-        partitioned: true
-        partitionKeyPosition: 2
-        description: "Mois de date (partition)."
 
     quality:
       - name: cle_unique
@@ -215,9 +210,13 @@ schema:
 servers:
   - server: local
     type: local
-    format: parquet
-    path: climate-project/data/silver/observations_jour/**/*.parquet
-    description: "Stockage local (test). Plus tard : stockage objet S3 de l'école"
+    format: iceberg
+    path: climate-project/data/iceberg/silver/observations_jour
+    description: >
+      Table Iceberg (format-version 2, merge-on-read) dans le catalogue local
+      « lake » de type hadoop (réglages : lakehouse.py et section iceberg de
+      config.yaml). La quarantaine reste en Parquet. Plus tard : stockage objet
+      S3 de l'école (seul l'entrepôt change).
 
 team:
   - username: equipe-extremes-climatiques
@@ -231,7 +230,9 @@ customProperties:
   - property: seuils
     value: "Définis dans config.yaml (section qualite) : temp_min -50, temp_max 55, pluie_suspecte 500 mm, amplitude_max 30 °C (D34)"
   - property: tests
-    value: "climate-project/tests/test_silver_qualite.py (13 tests : Q1, Q2, Q3, Q4, Q6, absence, doublon, quarantaine, bilan)"
+    value: "test_silver_qualite.py (13/13), test_silver_incremental.py (10/10, MERGE), test_silver_reprise.py (7/7, pannes)"
+  - property: historique
+    value: "1.3.0 (23/12/2026) : table Iceberg rangée par année, colonnes annee/mois retirées (D38, D39). 1.2.0 : règle Q4 (D34)."
   - property: questionsOuvertes
     value: >
       Bornes horaires de la « journée » de l'API (0h-24h ou jour climatologique
