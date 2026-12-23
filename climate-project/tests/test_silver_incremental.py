@@ -106,11 +106,12 @@ def photo(spark, data):
 
 
 def fichiers_juillet(spark, data):
-    """I3 : fichiers de donnees Iceberg du mois de juillet 2003 (table des fichiers d'Iceberg).
-    La partition cachee months(date) compte les mois depuis 1970 : juillet 2003 = 33*12 + 6 = 402."""
+    """Fichiers de donnees Iceberg de l'annee 2003 (qui contiennent juillet), lus dans la table
+    des fichiers d'Iceberg. La partition cachee years(date) compte les annees depuis 1970 : 2003 = 33.
+    En merge-on-read, corriger aout AJOUTE des fichiers mais ne reecrit pas ceux qui existent."""
     chemin = str(data / "iceberg" / "silver" / "observations_jour") + "#files"
     return sorted(r["file_path"] for r in spark.read.format("iceberg").load(chemin)
-                  .where("content = 0 AND partition.date_month = 402")   # content 0 = donnees
+                  .where("content = 0 AND partition.date_year = 33")   # content 0 = donnees
                   .select("file_path").collect())
 
 
@@ -178,8 +179,8 @@ def main():
          lambda: all(d in par_date for d in ("2003-08-29", "2003-08-30", "2003-08-31"))),
         ("4  Aucun doublon : 62 jours, une seule ligne chacun",
          lambda: len(incr) == 62 and len(par_date) == 62),
-        ("5  Juillet n'a pas ete reecrit (seul aout est recalcule)",
-         lambda: juillet_avant and juillet_avant == juillet_apres),
+        ("5  Juillet n'a pas ete reecrit (ses fichiers sont toujours la, intacts)",
+         lambda: juillet_avant and set(juillet_avant) <= set(juillet_apres)),
         ("6  Quarantaine du batch 1 intacte (10/07 et 05/08)",
          lambda: quar_b1 == {"2003-07-10", "2003-08-05"}),
         ("7  Bilan batch 1 : 61 = 57 Silver + 2 doublons + 2 quarantaine, PUBLIE",

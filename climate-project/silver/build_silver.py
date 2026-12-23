@@ -12,7 +12,7 @@ Traitement incremental (donnees en retard, corrections) :
     (nouveaux batchs + batchs deja presents dans ces mois).
 
 Branche iceberg (I2) : le Silver est une TABLE ICEBERG (lake.silver.observations_jour),
-partitionnee de facon cachee par mois de la date (months(date)) :
+partitionnee de facon cachee par ANNEE de la date (years(date), D39) :
   - --tout : la table est recreee en une seule operation (createOrReplace, historique garde) ;
   - incremental : MERGE sur la cle (station_id, date) pour les mois touches
       deja present  -> mis a jour ; nouveau -> ajoute ;
@@ -38,9 +38,9 @@ from extract_api import CONFIG, PROJET, lire_log, maintenant  # noqa: E402
 from lakehouse import TABLE_SILVER, avec_iceberg  # noqa: E402
 
 try:                                    # Spark 4 : fonctions de partition dans F.partitioning
-    from pyspark.sql.functions.partitioning import months as MOIS_CACHE
+    from pyspark.sql.functions.partitioning import years as ANNEE_CACHE
 except ImportError:                     # versions plus anciennes
-    MOIS_CACHE = F.months
+    ANNEE_CACHE = F.years
 
 BRONZE = PROJET / CONFIG["chemins"]["bronze"]
 SILVER = PROJET / CONFIG["chemins"]["silver"]
@@ -234,11 +234,12 @@ def main():
     # Etape G (I2) : ecriture dans la table Iceberg
     existe = spark.catalog.tableExists(TABLE_SILVER)
     if tout or not existe:
-        # Creation / remplacement complet, partition cachee par mois (plus de colonnes annee/mois).
+        # Creation / remplacement complet, partition cachee par ANNEE (D39 : mesure I4,
+        # 394 fichiers / 108 Mo par mois -> 32 fichiers / 85 Mo par annee, Gold identique).
         # 1) table vide avec son ordre de tri, 2) ajout des donnees : Iceberg trie alors chaque
         #    fichier par station et date (I3 : 227 Mo -> environ 108 Mo, meme contenu).
         (silver.limit(0).writeTo(TABLE_SILVER).using("iceberg")
-               .partitionedBy(MOIS_CACHE("date"))
+               .partitionedBy(ANNEE_CACHE("date"))
                .tableProperty("write.distribution-mode", "hash")
                # I3b : MERGE en "merge-on-read". Les lignes remplacees ou supprimees sont notees
                # dans de petits fichiers de suppression : les fichiers des mois non touches
