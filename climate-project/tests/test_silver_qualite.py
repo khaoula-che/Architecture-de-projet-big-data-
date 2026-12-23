@@ -19,6 +19,9 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from lakehouse import avec_iceberg, silver_par_chemin  # noqa: E402  (I3)
+
 PROJET = Path(__file__).resolve().parent.parent          # dossier climate-project/
 BATCH = "v2j_07486_2003-08-01_2003-09-01"                # periode du batch : aout 2003
 REF_BATCH = "ref_stations_test"
@@ -50,7 +53,7 @@ COLONNES_LOG = ["batch_id", "endpoint", "station", "debut", "fin", "fichiers",
 
 
 def spark_local():
-    s = SparkSession.builder.master("local[*]").appName("test_silver").getOrCreate()
+    s = avec_iceberg(SparkSession.builder).master("local[*]").appName("test_silver").getOrCreate()
     s.sparkContext.setLogLevel("ERROR")
     return s
 
@@ -59,6 +62,7 @@ def preparer(racine):
     """Copie les programmes et fabrique un faux Bronze + faux referentiel + batch log."""
     for d in ("ingestion_batch", "silver"):
         shutil.copytree(PROJET / d, racine / d, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(PROJET / "lakehouse.py", racine / "lakehouse.py")     # I3 : reglages Iceberg
     data = racine / "data"
     spark = spark_local()
     maintenant = datetime.now(timezone.utc)
@@ -105,7 +109,7 @@ def main():
 
         spark = spark_local()
         data = racine / "data"
-        silver = spark.read.parquet(str(data / "silver" / "observations_jour")).collect()
+        silver = silver_par_chemin(spark, data).collect()
         par_date = {r["date"].isoformat(): r for r in silver}
         quar = {r["_ligne"]: r["motif"] for r in
                 spark.read.parquet(str(data / "silver" / "quarantaine")).collect()}

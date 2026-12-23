@@ -3,6 +3,8 @@ test_silver_reprise.py - Verifie la reprise apres panne du Silver (S4, partie B)
 
 Dans un dossier temporaire (les vraies donnees ne sont PAS touchees) :
   1. preparation : lundi (batch 1 traite), puis livraison du mardi (batch 2)
+     (I3 : Iceberg note des chemins absolus ; chaque essai refait donc son lundi
+      dans son propre dossier au lieu de copier un Silver deja ecrit)
   2. reference : traitement du mardi SANS panne (on mesure sa duree)
   3. 5 pannes : le traitement du mardi est tue brutalement (SIGKILL, comme une
      coupure de courant) a 40 %, 55 %, 70 %, 80 % et 90 % de sa duree,
@@ -24,6 +26,9 @@ import time
 from pathlib import Path
 
 from pyspark.sql import SparkSession, functions as F
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from lakehouse import avec_iceberg, silver_par_chemin  # noqa: E402  (I3)
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
@@ -71,7 +76,7 @@ def restes(data):
 
 
 def etat(spark, data):
-    silver = sorted(tuple(r) for r in spark.read.parquet(str(data / "silver" / "observations_jour"))
+    silver = sorted(tuple(r) for r in silver_par_chemin(spark, data)
                     .select("station_id", F.col("date").cast("string"), "tx", "qc_tx",
                             "_batch_id", "_ligne").collect())
     quar = sorted(tuple(r) for r in spark.read.parquet(str(data / "silver" / "quarantaine"))
@@ -97,8 +102,9 @@ def main():
         modele = tmp / "modele" / "climate-project"
         for d in ("ingestion_batch", "silver"):
             shutil.copytree(PROJET / d, modele / d, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(PROJET / "lakehouse.py", modele / "lakehouse.py")     # I3 : reglages Iceberg
         data = modele / "data"
-        spark = SparkSession.builder.master("local[*]").appName("test_reprise").getOrCreate()
+        spark = avec_iceberg(SparkSession.builder).master("local[*]").appName("test_reprise").getOrCreate()
         spark.sparkContext.setLogLevel("ERROR")
 
         print("--- Preparation : lundi traite, puis livraison du mardi ---")
@@ -108,13 +114,17 @@ def main():
               .parquet(str(data / "bronze" / "ref_stations")))
         ecrire_bronze(spark, data, B1, lignes_batch1(), T1, "overwrite")
         ecrire_log(data, [(B1, len(lignes_batch1()))])
-        lancer(modele)
-        ecrire_bronze(spark, data, B2, lignes_batch2(), T2, "append")
-        ecrire_log(data, [(B1, len(lignes_batch1())), (B2, len(lignes_batch2()))])
+
+        def lundi_puis_livraison(racine):
+            """Dans le dossier de l'essai : traitement du lundi, puis arrivee du batch 2."""
+            lancer(racine)
+            ecrire_bronze(spark, racine / "data", B2, lignes_batch2(), T2, "append")
+            ecrire_log(racine / "data", [(B1, len(lignes_batch1())), (B2, len(lignes_batch2()))])
 
         print("\n--- Reference : traitement du mardi SANS panne ---")
         racine = tmp / "reference" / "climate-project"
         shutil.copytree(modele, racine)
+        lundi_puis_livraison(racine)
         t0 = time.time()
         lancer(racine, afficher=True)
         duree = time.time() - t0
@@ -126,6 +136,7 @@ def main():
         for i, m in enumerate(MOMENTS, 1):
             racine = tmp / f"panne{i}" / "climate-project"
             shutil.copytree(modele, racine)
+            lundi_puis_livraison(racine)
             lancer_et_couper(racine, duree * m)
             avant = apres_panne(racine / "data")
             traces = "oui" if restes(racine / "data") else "non"

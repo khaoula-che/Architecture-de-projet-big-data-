@@ -24,6 +24,9 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession, functions as F
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from lakehouse import avec_iceberg, silver_par_chemin  # noqa: E402  (I3)
+
 PROJET = Path(__file__).resolve().parent.parent
 B1 = "v2j_07486_2003-07-01_2003-09-01"   # livraison du lundi
 B2 = "v2j_07486_2003-08-12_2003-09-01"   # livraison du mardi (en retard)
@@ -96,15 +99,20 @@ def lancer(racine, *args):
 
 
 def photo(spark, data):
-    df = spark.read.parquet(str(data / "silver" / "observations_jour"))
+    df = silver_par_chemin(spark, data)
     return sorted(tuple(r) for r in df.select(
         "station_id", F.col("date").cast("string"), "tx", "qc_tx", "tn", "rr",
         "_batch_id", "_ligne").collect())
 
 
-def fichiers_juillet(data):
-    d = data / "silver" / "observations_jour" / "annee=2003" / "mois=7"
-    return sorted(p.name for p in d.glob("*.parquet"))
+def fichiers_juillet(spark, data):
+    """Fichiers de donnees Iceberg de l'annee 2003 (qui contiennent juillet), lus dans la table
+    des fichiers d'Iceberg. La partition cachee years(date) compte les annees depuis 1970 : 2003 = 33.
+    En merge-on-read, corriger aout AJOUTE des fichiers mais ne reecrit pas ceux qui existent."""
+    chemin = str(data / "iceberg" / "silver" / "observations_jour") + "#files"
+    return sorted(r["file_path"] for r in spark.read.format("iceberg").load(chemin)
+                  .where("content = 0 AND partition.date_year = 33")   # content 0 = donnees
+                  .select("file_path").collect())
 
 
 def lire_rapport(data):
@@ -127,8 +135,9 @@ def main():
         for d in ("ingestion_batch", "silver"):
             shutil.copytree(PROJET / d, racine / d,
                             ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(PROJET / "lakehouse.py", racine / "lakehouse.py")     # I3 : reglages Iceberg
         data = racine / "data"
-        spark = SparkSession.builder.master("local[*]").appName("test_incr").getOrCreate()
+        spark = avec_iceberg(SparkSession.builder).master("local[*]").appName("test_incr").getOrCreate()
         spark.sparkContext.setLogLevel("ERROR")
         ref = [("uid-07486", "07486", "Grenoble-St Geoirs", "38", "45.36", "5.33", "384",
                 "ref_stations_test")]
@@ -139,14 +148,14 @@ def main():
         ecrire_bronze(spark, data, B1, lignes_batch1(), T1, "overwrite")
         ecrire_log(data, [(B1, len(lignes_batch1()))])
         lancer(racine)
-        juillet_avant = fichiers_juillet(data)
+        juillet_avant = fichiers_juillet(spark, data)
 
         print("\n--- Mardi : batch 2 en retard (incremental) ---")
         ecrire_bronze(spark, data, B2, lignes_batch2(), T2, "append")
         ecrire_log(data, [(B1, len(lignes_batch1())), (B2, len(lignes_batch2()))])
         lancer(racine)
         incr = photo(spark, data)
-        juillet_apres = fichiers_juillet(data)
+        juillet_apres = fichiers_juillet(spark, data)
         rapport = lire_rapport(data)
         quar_b1 = {r["date"] for r in spark.read.parquet(str(data / "silver" / "quarantaine"))
                    .where(F.col("_batch_id") == B1).collect()}
@@ -170,8 +179,8 @@ def main():
          lambda: all(d in par_date for d in ("2003-08-29", "2003-08-30", "2003-08-31"))),
         ("4  Aucun doublon : 62 jours, une seule ligne chacun",
          lambda: len(incr) == 62 and len(par_date) == 62),
-        ("5  Juillet n'a pas ete reecrit (seul aout est recalcule)",
-         lambda: juillet_avant and juillet_avant == juillet_apres),
+        ("5  Juillet n'a pas ete reecrit (ses fichiers sont toujours la, intacts)",
+         lambda: juillet_avant and set(juillet_avant) <= set(juillet_apres)),
         ("6  Quarantaine du batch 1 intacte (10/07 et 05/08)",
          lambda: quar_b1 == {"2003-07-10", "2003-08-05"}),
         ("7  Bilan batch 1 : 61 = 57 Silver + 2 doublons + 2 quarantaine, PUBLIE",
