@@ -11,6 +11,14 @@ Traitement incremental (donnees en retard, corrections) :
   - la quarantaine et le bilan sont recalcules sur la TOTALITE des batchs concernes
     (nouveaux batchs + batchs deja presents dans ces mois).
 
+Branche iceberg (I2) : le Silver est une TABLE ICEBERG (lake.silver.observations_jour),
+partitionnee de facon cachee par mois de la date (months(date)) :
+  - --tout : la table est recreee en une seule operation (createOrReplace, historique garde) ;
+  - incremental : MERGE sur la cle (station_id, date) pour les mois touches
+      deja present  -> mis a jour ; nouveau -> ajoute ;
+      present dans la table mais plus valide (ex. passe en quarantaine) -> supprime.
+La quarantaine reste en Parquet (data/silver/quarantaine), comme avant.
+
 Usage (depuis la racine du depot) :
   python3 climate-project/silver/build_silver.py          # nouveaux batchs seulement
   python3 climate-project/silver/build_silver.py --tout   # reconstruit tout le Silver
@@ -25,7 +33,14 @@ from pyspark.sql import SparkSession, Window, functions as F
 
 # Reutiliser la config et les outils de l'ingestion (sans les modifier)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingestion_batch"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from extract_api import CONFIG, PROJET, lire_log, maintenant  # noqa: E402
+from lakehouse import TABLE_SILVER, avec_iceberg  # noqa: E402
+
+try:                                    # Spark 4 : fonctions de partition dans F.partitioning
+    from pyspark.sql.functions.partitioning import months as MOIS_CACHE
+except ImportError:                     # versions plus anciennes
+    MOIS_CACHE = F.months
 
 BRONZE = PROJET / CONFIG["chemins"]["bronze"]
 SILVER = PROJET / CONFIG["chemins"]["silver"]
@@ -63,7 +78,8 @@ def ecrire_rapport(rapport):
 
 # ---------- Spark ----------
 def creer_spark():
-    spark = (SparkSession.builder
+    # I2 : Iceberg ajoute au builder (entrepot modifiable par ICEBERG_ENTREPOT, pour les tests)
+    spark = (avec_iceberg(SparkSession.builder, os.environ.get("ICEBERG_ENTREPOT"))
              .appName("build_silver")
              .master("local[*]")
              .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
@@ -150,7 +166,9 @@ def main():
         print("Rien a publier : tous les batchs CHARGE sont deja dans le Silver.")
         return
     if tout:
-        shutil.rmtree(SILVER, ignore_errors=True)   # reconstruction complete depuis Bronze
+        # Reconstruction complete : seule la quarantaine (Parquet) est effacee ici ;
+        # la table Iceberg est remplacee plus bas en une seule operation.
+        shutil.rmtree(SILVER / "quarantaine", ignore_errors=True)
 
     spark = creer_spark()
     ref = referentiel(spark)
@@ -211,14 +229,33 @@ def main():
         F.col("n_obs").cast("int").alias("n_obs"),
         F.col("n_obs_rejetees").cast("int").alias("n_obs_rejetees"),
         "mfid", "nom_station", "departement", "latitude", "longitude", "altitude",
-        "_batch_id", "_ligne", "_source", F.current_timestamp().alias("_traite_le"),
-        F.year("d").alias("annee"), F.month("d").alias("mois"))
+        "_batch_id", "_ligne", "_source", F.current_timestamp().alias("_traite_le"))
 
-    # Etape G : ecriture du Silver (seulement les mois touches sont remplaces)
-    (silver.repartition("annee", "mois")
-           .sortWithinPartitions("station_id", "date")
-           .write.mode("overwrite").partitionBy("annee", "mois")
-           .parquet(str(SILVER / "observations_jour")))
+    # Etape G (I2) : ecriture dans la table Iceberg
+    existe = spark.catalog.tableExists(TABLE_SILVER)
+    if tout or not existe:
+        # Creation / remplacement complet, partition cachee par mois (plus de colonnes annee/mois)
+        (silver.sortWithinPartitions("station_id", "date")
+               .writeTo(TABLE_SILVER).using("iceberg")
+               .partitionedBy(MOIS_CACHE("date"))
+               .tableProperty("write.distribution-mode", "hash")
+               .createOrReplace())
+        spark.sql(f"ALTER TABLE {TABLE_SILVER} WRITE ORDERED BY station_id, date")
+    else:
+        # MERGE limite aux mois touches (meme resultat que l'ancien remplacement des dossiers)
+        liste_mois = sorted(r["a"] * 100 + r["m"] for r in mois.collect())
+        dans_mois = (f"(year(t.date) * 100 + month(t.date)) IN "
+                     f"({', '.join(str(x) for x in liste_mois)})")
+        silver.createOrReplaceTempView("silver_nouveau")
+        spark.sql(f"""
+            MERGE INTO {TABLE_SILVER} t
+            USING silver_nouveau s
+            ON t.station_id = s.station_id AND t.date = s.date
+            WHEN MATCHED THEN UPDATE SET *
+            WHEN NOT MATCHED THEN INSERT *
+            WHEN NOT MATCHED BY SOURCE AND {dans_mois} THEN DELETE
+        """)
+    spark.sql(f"REFRESH TABLE {TABLE_SILVER}")
     # Quarantaine : on remplace ENTIEREMENT celle des batchs concernes
     for b in lot:
         shutil.rmtree(SILVER / "quarantaine" / f"_batch_id={b}", ignore_errors=True)
@@ -230,8 +267,7 @@ def main():
     #   silver  : c'est cette ligne exacte (batch + numero) qui est dans le Silver
     #   doublon : le Silver contient ce jour, mais venant d'une autre ligne
     #   perdue  : ce jour n'est pas dans le Silver (ne doit jamais arriver)
-    silver_ecrit = (spark.read.option("mergeSchema", "true")
-                         .parquet(str(SILVER / "observations_jour")))
+    silver_ecrit = spark.table(TABLE_SILVER)
     garde = silver_ecrit.select(F.col("station_id").alias("k_station"),
                                 F.col("date").alias("k_date"),
                                 F.col("_batch_id").alias("g_batch"),
