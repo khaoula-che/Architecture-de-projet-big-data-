@@ -37,8 +37,12 @@ def creer_spark():
 def lire_brut(spark, batchs):
     """Lit les fichiers JSON des batchs, en gardant toutes les valeurs en texte."""
     chemins = [str(PROJET / b["fichiers"] / "page_*.json") for b in batchs]
+    # D37 : lecture "une ligne" (option multiLine retiree). Chaque fichier de l'API est un document
+    # JSON ecrit sur UNE seule ligne (verifie sur les 2 888 batchs) : multiLine ne sert a rien et
+    # rendait le depliage environ 100 fois plus lent (diagnostic du Bronze, 23/12). Si un fichier
+    # etait un jour ecrit sur plusieurs lignes, ses comptes seraient faux et le batch passerait
+    # en ECHEC a la verification (etape 3 de main), sans rien publier de faux.
     return (spark.read
-            .option("multiLine", True)           # un fichier = un document JSON
             .option("primitivesAsString", True)  # nombres et booleens lus comme TEXTE
             .json(chemins)
             .withColumn("_fichier", F.col("_metadata.file_path"))
@@ -80,6 +84,9 @@ def ajouter_colonnes_techniques(df, endpoint, checksums):
 
 
 def main():
+    # Ecrire chaque message tout de suite, meme quand la sortie va dans un fichier de log :
+    # sans cela, les messages (CHARGE / ECHEC / Bilan) pouvaient etre perdus (constate le 23/12).
+    sys.stdout.reconfigure(line_buffering=True)
     tout = "--tout" in sys.argv
     statuts = ("RECU", "CHARGE") if tout else ("RECU",)
     log = lire_log()
