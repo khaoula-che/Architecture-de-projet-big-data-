@@ -110,11 +110,11 @@
 |---|---|---|
 | D38 | **Silver en table Iceberg** (`lake.silver.observations_jour`) ; `--tout` = remplacement en une seule opération ; incrémental = **MERGE** sur (station_id, date) limité aux mois touchés ; mode **merge-on-read** ; Bronze, quarantaine et Gold restent en Parquet (contrat Silver 1.3.0) | Silver Iceberg identique au Silver Parquet : 14 996 377 lignes, 0 différence ; MERGE de 1 826 batchs identique ; Gold identique (7 830 / 62 544 / 35 KO) ; tests 13/13, 10/10, 10/10, 7/7. Fichiers triés par station et date : 227 → 108 Mo. Le mode copy-on-write réécrivait juillet lors d'une correction d'août : merge-on-read écrit de petits fichiers de suppression à la place. Point faible : bibliothèque téléchargée par Spark la première fois. |
 | D39 | **Silver rangé par année** (`years(date)`, partition cachée), **remplace D16** | Mesures `mesures/mesurer_iceberg.py` : par mois 394 fichiers / 108 Mo / Gold 50,5 s ; **par année 32 fichiers / 85 Mo / 48,3 s** ; aucun rangement 1 fichier / 59,1 s (lecture sur une seule tâche). Changement de rangement sans recalcul en 24 s. Avec Iceberg, le MERGE travaille sur la clé quel que soit le rangement. Limite : écarts de temps < 15 % non significatifs (le Mac chauffe). |
+| D40 | **Entretien de la table Iceberg** (`silver/entretenir_silver.py`) : compactage trié, fichiers de suppression, anciennes versions (2 gardées par défaut, `--garder`), fichiers orphelins ; vérifie que le nombre de lignes ne change pas | Essai sur le périmètre complet : 42 → 32 fichiers, 14 → 2 versions, **disque 1 158 → 171 Mo** en 10 s, 14 996 377 lignes avant et après, Gold identique (7 830 / 62 544 / 35 KO). |
 
 ## Points à réévaluer au passage à l'échelle
 - **Définition des épisodes (D19)** : méthode B avec `/dataclimat/baseline_1991_2020`. Les 62 544 vagues de froid (méthode A) viennent surtout des stations de montagne.
 - **Publication du Gold (D27)** : passer le Gold en Iceberg, comme le Silver (D38).
-- **Entretien de la table Iceberg** : compactage régulier (`rewrite_data_files`) et nettoyage des anciennes versions (`expire_snapshots`).
 - **Vocabulaire du rapport de qualité** : la colonne `doublons` désigne des valeurs remplacées.
 - **Améliorations possibles** : contrôle du saut, journées avec peu de mesures en SUSPECT, comparaison de la pluie avec une autre mesure de l'API.
 

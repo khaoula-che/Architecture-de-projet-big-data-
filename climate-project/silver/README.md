@@ -57,6 +57,17 @@ Sur le périmètre complet : 14 996 377 lignes, 32 à 42 fichiers, 85 Mo (contre
 
 Lire la table (dans un programme PySpark configuré avec `lakehouse.avec_iceberg`) : `spark.table("lake.silver.observations_jour")`.
 
+## Entretien de la table
+
+À lancer de temps en temps (par exemple après plusieurs traitements incrémentaux), quand aucun autre traitement n'écrit dans le Silver :
+
+```bash
+python3 climate-project/silver/entretenir_silver.py              # garde les 2 dernières versions
+python3 climate-project/silver/entretenir_silver.py --garder 5
+```
+
+Il compacte les fichiers (tri par station et date), range les fichiers de suppression, supprime les anciennes versions et les fichiers orphelins, puis vérifie que le nombre de lignes n'a pas changé. Bilan dans `data/_meta/entretien_silver.csv`.
+
 ## Lancer (depuis la racine du dépôt)
 
 Prérequis : l'ingestion Bronze a été faite (voir `climate-project/ingestion_batch/README.md`).
@@ -98,4 +109,4 @@ Ce test fabrique des lignes piégées dans un dossier temporaire (les vraies don
 - Exécution locale. Le passage au stockage objet de l'école et au cluster ne changerait que l'entrepôt Iceberg et les chemins de `config.yaml`.
 - Bornes horaires de la « journée » de l'API (0 h–24 h ou 6 h–6 h UTC) : à confirmer avec le professeur.
 - Contrôles de la valeur figée et du saut brutal (Q5) proposés dans le cours : non implémentés (notre Q4 est l'écart tx − tn, D34).
-- Entretien de la table Iceberg (compactage, nettoyage des anciennes versions avec `expire_snapshots`) : à faire régulièrement, sinon les anciens fichiers restent sur le disque.
+- La table Iceberg doit être entretenue régulièrement (voir « Entretien de la table »), sinon les anciennes versions restent sur le disque.
