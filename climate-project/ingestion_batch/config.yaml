@@ -43,6 +43,12 @@ chemins:
   rapport_silver: data/_meta/rapport_qualite_silver.csv
   gold: data/gold
 
+# Iceberg (branche iceberg) : format de table du Silver, catalogue local sur le disque
+iceberg:
+  paquet: org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.11.0
+  catalogue: lake                    # nom du catalogue dans Spark (lake.silver.observations_jour)
+  entrepot: data/iceberg             # dossier des tables Iceberg (ignore par Git, comme data/)
+
 
 # Seuils de qualité du Silver
 qualite:
