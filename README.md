@@ -108,6 +108,10 @@ python3 climate-project/tests/test_gold_methode_b.py       # méthode B : seuils
 
 Les tests travaillent sur des données fabriquées, dans un dossier temporaire : ils ne touchent jamais aux vraies données.
 
+### Tests automatiques sur GitHub (D43)
+
+À chaque `push` (toutes les branches) et à chaque pull request vers `main`, GitHub Actions relance les 5 suites sur une machine neuve (Ubuntu, Java 17, Python 3.12, PySpark 4.1.1), à partir du seul contenu du dépôt : fichier `.github/workflows/tests.yml`. Le résultat (✅ ou ❌) s'affiche à côté de chaque commit et dans l'onglet **Actions**. Première exécution le 24/12 : tout vert en 8 min 13.
+
 ## Règles de l'équipe
 
 - `climate-project/data/` **n'est jamais versionné** : les données se régénèrent avec la chaîne.

@@ -117,6 +117,12 @@
 
 **Corrections du 24/12 (B1 à B7)** : durées mises à jour (Gold 47 s avec la méthode B) ; `plan_gold.py` et `mesurer_gold.py` lisent la table Iceberg ; scripts de migration rangés dans `mesures/migration_iceberg/` ; 95 stations sans mesure (l'API répond `n = 0`, surtout des stations alpines) : le Silver compte 2 793 stations ; avertissement OpenLineage (classloaders) documenté, sans effet. Chaîne `--test` relancée depuis un clone neuf : 0 échec, Gold identique.
 
+## Intégration continue (24/12) — branche `ci` fusionnée dans `gold-batch` (ccf42ae)
+
+| # | Décision | Justification (preuve mesurée) |
+|---|---|---|
+| D43 | **Tests automatiques avec GitHub Actions** (`.github/workflows/tests.yml`) : les 5 suites à chaque `push` et à chaque pull request vers `main`, sur une machine neuve (Ubuntu, Java 17, Python 3.12, PySpark 4.1.1) ; traçabilité désactivée pendant les tests (`OPENLINEAGE=0`) ; bibliothèque Iceberg gardée en cache. Pas de livraison continue (CD) : pas de serveur à déployer, la chaîne se lance à la demande | Première exécution (commit 90d9e9d) : tout vert en 8 min 13 — Gold épisodes 16 s, méthode B 19 s, Silver qualité 36 s, incrémental 1 min 14, reprise 5 min 08. Prouve que le projet marche hors de nos Mac, avec le seul contenu du dépôt (Iceberg téléchargé, MERGE fonctionnel). |
+
 ## Points à réévaluer au passage à l'échelle
 - **Définition des épisodes (D19)** : méthode B faite (D42) ; reste la méthode C (Météo-France) pour la canicule.
 - **Publication du Gold (D27)** : passer le Gold en Iceberg, comme le Silver (D38).
