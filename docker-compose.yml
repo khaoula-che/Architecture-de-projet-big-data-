@@ -2,12 +2,14 @@
 # Exemples (depuis la racine du dépôt) :
 #   docker compose run --rm ingestion python3 climate-project/ingestion_batch/extract_api.py
 #   docker compose run --rm ingestion python3 climate-project/ingestion_batch/load_bronze.py
+#   docker compose run --rm ingestion ./climate-project/lancer_chaine.sh --test   (toute la chaine)
+# Docker Desktop doit avoir au moins 6 Go de memoire (Spark utilise jusqu a 4,5 Go).
 # Pour voir la Spark UI (http://localhost:4040), ajouter --service-ports après "run".
 
 services:
   ingestion:
     build: .                        # construit l'image à partir du Dockerfile de la racine
-    image: climat-ingestion:0.1     # nom et version donnés à l'image
+    image: climat-ingestion:0.2     # 0.2 : bibliotheques Iceberg et OpenLineage incluses
     working_dir: /projet            # dossier de travail dans le conteneur
     volumes:
       - ./:/projet                  # partage le dossier du projet (code + data) avec le conteneur

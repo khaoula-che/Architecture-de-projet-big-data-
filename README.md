@@ -31,7 +31,7 @@ Les décisions d'architecture (D1 à D42), avec leurs preuves mesurées, sont da
 - environ **5 Go libres** sur le disque, et **16 Go de mémoire** conseillés (Spark utilise jusqu'à environ 4,5 Go) ;
 - **Internet la première fois** : Spark télécharge les bibliothèques Iceberg et OpenLineage, puis les garde sur l'ordinateur ;
 - **Internet la première fois** : Spark télécharge la bibliothèque Iceberg (`iceberg-spark-runtime-4.1_2.13`, version 1.11.0), puis la garde sur l'ordinateur ;
-- ou seulement **Docker Desktop** (voir [`ingestion_batch/README.md`](climate-project/ingestion_batch/README.md)).
+- ou seulement **Docker Desktop** (au moins 6 Go de mémoire ; image 0.2 : Iceberg et OpenLineage inclus, testée le 24/12 avec `docker compose run --rm ingestion ./climate-project/lancer_chaine.sh --rejouer`) — (voir [`ingestion_batch/README.md`](climate-project/ingestion_batch/README.md)).
 
 ## Lancer toute la chaîne
 

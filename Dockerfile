@@ -17,5 +17,14 @@ ENV PATH="/opt/venv/bin:$PATH"
 COPY climate-project/ingestion_batch/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
-# 5. Dossier de travail : le projet y sera partagé depuis le Mac (voir docker-compose.yml)
+# 5. Bibliotheques Java d'Iceberg (D38) et d'OpenLineage (D41) telechargees UNE FOIS, a la
+#    construction de l'image (versions lues dans config.yaml) : ensuite, la chaine tourne dans
+#    le conteneur sans Internet. Elles sont rangees dans /root/.ivy2.5.2, le cache de Spark.
+COPY climate-project/ingestion_batch/config.yaml /tmp/config.yaml
+RUN python3 -c "import yaml; from pyspark.sql import SparkSession; c = yaml.safe_load(open('/tmp/config.yaml')); \
+p = ','.join([c['iceberg']['paquet'], c['openlineage']['paquet']]); \
+SparkSession.builder.master('local[1]').config('spark.jars.packages', p).getOrCreate().stop(); \
+print('Bibliotheques Java pretes :', p)"
+
+# 6. Dossier de travail : le projet y sera partagé depuis le Mac (voir docker-compose.yml)
 WORKDIR /projet
