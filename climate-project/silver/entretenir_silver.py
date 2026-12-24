@@ -8,7 +8,8 @@ Avec le temps, une table Iceberg accumule :
   - des fichiers orphelins laisses par un traitement coupe brutalement.
 
 Ce programme fait, dans l'ordre :
-  1. compactage      : rewrite_data_files (fusionne fichiers + suppressions, tri station/date)
+  1. compactage      : rewrite_data_files (fusionne fichiers + suppressions, tri station/date ;
+                       retire aussi les fichiers de suppression devenus inutiles)
   2. suppressions    : rewrite_position_delete_files (range les fichiers de suppression restants)
   3. anciennes versions : expire_snapshots (garde les N dernieres versions, --garder, defaut 2)
   4. orphelins       : remove_orphan_files (fichiers non references de plus d'un jour)
@@ -85,7 +86,7 @@ def main():
     maintenant = datetime.now(timezone.utc)
 
     r = spark.sql(f"CALL {proc}.rewrite_data_files(table => '{NOM_COURT}', strategy => 'sort', "
-                  f"options => map('rewrite-all', 'true'))").first()
+                  f"options => map('rewrite-all', 'true', 'remove-dangling-deletes', 'true'))").first()
     print(f"1. compactage           : {r[0]} fichier(s) lus -> {r[1]} ecrit(s)", flush=True)
 
     r = spark.sql(f"CALL {proc}.rewrite_position_delete_files(table => '{NOM_COURT}')").first()
