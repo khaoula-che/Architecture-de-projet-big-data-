@@ -4,3 +4,4 @@ climate-project/data/
 .vscode/
 __pycache__/
 ~$*
+docs/*.docx
