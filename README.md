@@ -6,6 +6,12 @@ La chaîne télécharge 32 ans de mesures quotidiennes (1991–2022) de **2 888 
 
 Source : API climato (`https://climato.chom.engineering`), sans clé : `/v2/journaliere`, `/ref/stations` et `/v2/records`.
 
+## Équipe
+
+- Sirine Hamiche
+- Thinhinane Akriche
+- Khaoula Chetioui
+
 ## La chaîne en un coup d'œil
 
 ```
