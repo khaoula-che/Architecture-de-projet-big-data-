@@ -77,6 +77,23 @@ validation:
                                # (mesuré palier 500 : jusqu'à 2,5 °C). Ou écart <= tolerance_tn dans les deux sens. Sinon KO.
 
 # Définition des épisodes extrêmes (décisions D19 à D22)
+# Methode B (D42) : seuils propres a chaque station, calcules sur sa normale 1991-2020
+methode_b:
+  reference_debut: "1991-01-01"      # inclus
+  reference_fin: "2021-01-01"        # exclu -> 30 annees 1991-2020
+  couverture_min: 0.50               # part minimale de journees valides dans la saison de reference
+                                     # (D42 : 50 % = 15 saisons ; 80 % ne laissait que ~630 stations sur 2 793)
+  canicule:
+    mesure: tx
+    sens: haut
+    mois: [6, 7, 8]                  # ete : juin, juillet, aout
+    percentile: 0.95                 # seuil = 95e percentile des tx d'ete de la station
+  vague_froid:
+    mesure: tn
+    sens: bas
+    mois: [12, 1, 2]                 # hiver : decembre, janvier, fevrier
+    percentile: 0.05                 # seuil = 5e percentile des tn d'hiver de la station
+
 episodes:
   methode: A_seuils_fixes          # D19 : A maintenant, B (par station) puis C (Météo-France) plus tard
   jours_manquants_toleres: 1       # D21 : 1 jour manquant ne coupe pas un épisode (provisoire)

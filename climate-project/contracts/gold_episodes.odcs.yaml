@@ -10,7 +10,7 @@ apiVersion: v3.0.2
 kind: DataContract
 id: gold-episodes-extremes
 name: Gold - episodes extremes, records et validation
-version: 1.3.0
+version: 1.4.0
 status: active
 domain: climat
 dataProduct: extremes-climatiques-france
@@ -106,11 +106,11 @@ schema:
       - name: methode
         logicalType: string
         required: true
-        description: "Méthode de détection. Actuellement : A_seuils_fixes"
+        description: "Méthode de détection : A_seuils_fixes (gold/episodes) ou B_percentiles_station (gold/episodes_methode_b, D42)"
       - name: seuil
         logicalType: number
         required: true
-        description: "Seuil utilisé (°C ou mm)."
+        description: "Seuil utilisé (°C ou mm) : le même partout en méthode A, celui de la station en méthode B."
       - name: annee
         logicalType: integer
         partitioned: true
@@ -137,6 +137,51 @@ schema:
         query: >
           SELECT COUNT(*) FROM gold_episodes
           WHERE type IN ('canicule','vague_froid') AND nb_jours_seuil < 3
+        mustBe: 0
+
+  # -------------------- 1 bis. Méthode B (D42) --------------------
+  - name: gold_episodes_methode_b
+    physicalName: climate-project/data/gold/episodes_methode_b
+    physicalType: table
+    description: >
+      Même schéma que gold_episodes, mais chaque station a ses propres seuils
+      (gold_seuils_stations) : canicule = tx au-dessus du 95e percentile de ses tx
+      d'été 1991-2020 ; vague de froid = tn sous le 5e percentile de ses tn d'hiver.
+      Au moins 3 jours, 1 jour manquant toléré. Seules les stations au statut OK
+      ont des épisodes. Mesure une anomalie pour l'endroit, pas un danger absolu :
+      les deux catalogues (A et B) sont gardés.
+    dataGranularityDescription: "Une ligne = un épisode (une station, un type, une période continue)."
+
+  - name: gold_seuils_stations
+    physicalName: climate-project/data/gold/seuils_stations
+    physicalType: table
+    description: >
+      Seuils de la méthode B, une ligne par station. Valeurs OK ou SUSPECT de la
+      saison de référence (config.yaml, section methode_b). Couverture = journées
+      utilisables / journées de la saison sur 1991-2020 ; seuil calculé seulement
+      si couverture >= 50 % (15 saisons), sinon statut INSUFFISANT et seuil vide.
+    dataGranularityDescription: "Une ligne = une station."
+    properties:
+      - { name: station_id, logicalType: string, required: true, primaryKey: true }
+      - { name: nom_station, logicalType: string }
+      - { name: departement, logicalType: string }
+      - { name: altitude, logicalType: number }
+      - { name: seuil_canicule, logicalType: number, description: "95e percentile des tx de juin-août 1991-2020 (°C), vide si INSUFFISANT" }
+      - { name: jours_valides_canicule, logicalType: integer }
+      - { name: couverture_canicule, logicalType: number, description: "Part des 2 760 journées d'été 1991-2020" }
+      - { name: statut_canicule, logicalType: string, description: "OK / INSUFFISANT" }
+      - { name: seuil_vague_froid, logicalType: number, description: "5e percentile des tn de décembre-février 1991-2020 (°C), vide si INSUFFISANT" }
+      - { name: jours_valides_vague_froid, logicalType: integer }
+      - { name: couverture_vague_froid, logicalType: number, description: "Part des 2 708 journées d'hiver 1991-2020" }
+      - { name: statut_vague_froid, logicalType: string, description: "OK / INSUFFISANT" }
+    quality:
+      - name: seuil_si_ok
+        type: sql
+        description: "Un seuil existe si et seulement si le statut est OK"
+        query: >
+          SELECT COUNT(*) FROM gold_seuils_stations
+          WHERE (statut_canicule = 'OK') <> (seuil_canicule IS NOT NULL)
+             OR (statut_vague_froid = 'OK') <> (seuil_vague_froid IS NOT NULL)
         mustBe: 0
 
   # -------------------- 2. Records par station --------------------
@@ -205,9 +250,9 @@ customProperties:
   - property: dependances
     value: "Silver observations_jour (contrat silver-observations-jour) + Bronze v2_records (dernière version)"
   - property: parametres
-    value: "config.yaml, section episodes (méthode, seuils, durée minimale, tolérance)"
+    value: "config.yaml, sections episodes (méthode A : seuils, durée minimale, tolérance) et methode_b (période de référence, percentiles, couverture minimale)"
   - property: tests
-    value: "climate-project/tests/test_gold_episodes.py (10 tests) ; validation /v2/records à chaque exécution"
+    value: "test_gold_episodes.py (10 tests), test_gold_methode_b.py (8 tests) ; validation /v2/records à chaque exécution ; comparaison A/B : mesures/comparer_methodes.py"
   - property: resultatsTest
     value: >
       Périmètre 10 stations x 2003, 2019, 2022 (v1.0.0) : 28 canicules, 13 vagues
