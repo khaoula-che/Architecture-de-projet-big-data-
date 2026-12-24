@@ -25,7 +25,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from pyspark.sql import SparkSession, Window, functions as F
+from pyspark.sql import Column, SparkSession, Window, functions as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingestion_batch"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -69,10 +69,14 @@ def creer_spark():
 
 # ---------- Produit 1 : catalogue des episodes ----------
 def detecter(silver, type_ep, regle, tolerance):
-    """Detecte les episodes d'un type, station par station ("gaps and islands")."""
+    """Detecte les episodes d'un type, station par station ("gaps and islands").
+    regle["seuil"] = un nombre (methode A, meme seuil partout) ou une colonne Spark
+    (methode B, D42 : un seuil par station, deja joint au Silver)."""
     m, qc = regle["mesure"], f"qc_{regle['mesure']}"
     val = F.col(m)
-    depasse = (val >= regle["seuil"]) if regle["sens"] == "haut" else (val <= regle["seuil"])
+    seuil = regle["seuil"] if isinstance(regle["seuil"], Column) else F.lit(float(regle["seuil"]))
+    silver = silver.withColumn("_seuil", seuil)
+    depasse = (val >= F.col("_seuil")) if regle["sens"] == "haut" else (val <= F.col("_seuil"))
 
     # 1. Une marque par jour : H (depasse), M (manquant), N (normal)
     jours = silver.withColumn("marque",
@@ -110,7 +114,8 @@ def detecter(silver, type_ep, regle, tolerance):
                 intensite.alias("intensite"),
                 F.round(F.avg(m), 1).alias("moyenne"),
                 F.round(F.sum(m), 1).alias("cumul"),
-                F.max((F.col(qc) == "SUSPECT").cast("int")).alias("_suspect"))
+                F.max((F.col(qc) == "SUSPECT").cast("int")).alias("_suspect"),
+                F.first("_seuil").alias("_seuil_ep"))
            .where(F.col("nb_jours_seuil") >= regle["jours_min"]))
 
     return ep.select(
@@ -122,8 +127,8 @@ def detecter(silver, type_ep, regle, tolerance):
         "nb_jours_seuil", "nb_jours_manquants", "intensite", "moyenne",
         (F.col("cumul") if m == "rr" else F.lit(None).cast("double")).alias("cumul_rr"),
         (F.col("_suspect") == 1).alias("contient_suspect"),
-        F.lit(EP["methode"]).alias("methode"),
-        F.lit(float(regle["seuil"])).alias("seuil"),
+        F.lit(regle.get("methode", EP["methode"])).alias("methode"),
+        F.col("_seuil_ep").cast("double").alias("seuil"),
         F.year("date_debut").alias("annee"))
 
 
@@ -211,7 +216,7 @@ def main():
     spark = creer_spark()
     silver = (spark.table(TABLE_SILVER)       # I3 : table Iceberg
                    .select("station_id", "nom_station", "departement", "latitude", "longitude",
-                           "date", "tx", "qc_tx", "tn", "qc_tn", "rr", "qc_rr")
+                           "altitude", "date", "tx", "qc_tx", "tn", "qc_tn", "rr", "qc_rr")
                    .cache())
 
     # Produit 1 : catalogue officiel (types "publie") + types mis de cote (D31)
@@ -230,6 +235,14 @@ def main():
 
     ecrire_episodes(PUBLIES, "episodes")
     ecrire_episodes(EXPERIMENTAUX, "episodes_experimental")
+
+    # Produit 1 bis (D42) : methode B, seuils propres a chaque station (normale 1991-2020)
+    from methode_b import calculer_seuils, episodes_methode_b
+    calculer_seuils(silver).coalesce(1).write.mode("overwrite").parquet(str(GOLD / "seuils_stations"))
+    seuils = spark.read.parquet(str(GOLD / "seuils_stations"))
+    (episodes_methode_b(silver, seuils, tol)
+        .repartition("annee").sortWithinPartitions("station_id", "date_debut")
+        .write.mode("overwrite").partitionBy("annee").parquet(str(GOLD / "episodes_methode_b")))
 
     # Produit 2
     recs = records(silver)
@@ -250,6 +263,14 @@ def main():
         print("\n=== Mis de cote (experimental, hors catalogue - D31) ===")
         for r in ex.groupBy("type").count().orderBy("type").collect():
             print(f"  {r['type']:<14} {r['count']} episode(s)")
+
+    eb = spark.read.parquet(str(GOLD / "episodes_methode_b"))
+    print("\n=== Methode B : seuils propres a chaque station (D42) ===")
+    for r in eb.groupBy("type").agg(F.count("*").alias("n"),
+                                    F.countDistinct("station_id").alias("st")).orderBy("type").collect():
+        print(f"  {r['type']:<14} {r['n']} episode(s) sur {r['st']} station(s)")
+    for t in ("canicule", "vague_froid"):
+        print(f"  stations avec un seuil {t:<12}: {seuils.where(F.col(f'statut_{t}') == 'OK').count()}")
 
     v = spark.read.parquet(str(GOLD / "validation_records"))
     print(f"\n=== Validation avec /v2/records ({v.count()} couples station x mois) ===")

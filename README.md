@@ -22,7 +22,7 @@ API climato ──extract_api.py──▶ ZONE BRUTE (JSON + SHA-256) ──load
 | Silver | Une ligne par station et par jour (tx, tn, rr), un statut qualité par mesure, quarantaine, **table Iceberg rangée par année**, corrections par MERGE (D38, D39) | [`silver/README.md`](climate-project/silver/README.md) |
 | Gold | Épisodes extrêmes, records par station et par mois, validation avec `/v2/records` | [`gold/README.md`](climate-project/gold/README.md) |
 
-Les décisions d'architecture (D1 à D41), avec leurs preuves mesurées, sont dans le journal des décisions (`docs/`). Les contrats de données (ODCS v3) sont dans [`climate-project/contracts/`](climate-project/contracts/).
+Les décisions d'architecture (D1 à D42), avec leurs preuves mesurées, sont dans le journal des décisions (`docs/`). Les contrats de données (ODCS v3) sont dans [`climate-project/contracts/`](climate-project/contracts/).
 
 ## Prérequis
 
@@ -78,6 +78,12 @@ Les données de l'API peuvent évoluer (une migration de la source est en cours)
 
 Mesures détaillées (1, 2, 4 et 8 cœurs, 3 essais) : [`climate-project/mesures/`](climate-project/mesures/).
 
+## Deux catalogues d'épisodes (D42)
+
+- **Méthode A** (`gold/episodes`) : mêmes seuils partout (canicule tx >= 35 °C, froid tn <= -5 °C, 3 jours) : un **danger absolu**.
+- **Méthode B** (`gold/episodes_methode_b`) : seuils propres à chaque station (95e percentile des tx d'été, 5e percentile des tn d'hiver, 1991-2020 ; `gold/seuils_stations`) : une **anomalie pour l'endroit**. 1 175 stations ont un seuil (au moins 15 saisons de référence).
+- Comparaison : `python3 climate-project/mesures/comparer_methodes.py`.
+
 ## Traçabilité (OpenLineage, D41)
 
 Chaque programme Spark note ce qu'il lit et écrit dans `climate-project/data/_meta/lineage/evenements.jsonl`. Pour voir la carte de la chaîne :
@@ -109,6 +115,6 @@ Les tests travaillent sur des données fabriquées, dans un dossier temporaire :
 ## Limites connues
 
 - Exécution locale (`local[*]`) : l'accès au cluster et au stockage S3 de l'école n'a pas été fourni. Seuls les chemins de `config.yaml` changeraient.
-- Méthode A (seuils fixes : canicule tx ≥ 35 °C, froid tn ≤ −5 °C, 3 jours) : un même seuil n'a pas le même sens en montagne et en plaine. Méthode B (seuils propres à chaque station) prévue en amélioration.
+- Méthode B (D42) : seulement 1 175 stations ont un seuil (au moins 15 saisons sur 1991-2020) ; pour les stations mesurées sur une partie de la période, le seuil est un peu trop haut (réchauffement). Méthode C (Météo-France) pour la canicule : amélioration possible.
 - La pluie (`rr`) de la source est surestimée d'environ 65 % : les fortes pluies sont hors du catalogue officiel (D31).
 - Silver en Iceberg rangé par année : 32 fichiers d'environ 2,6 Mo, encore sous la taille conseillée (128 à 512 Mo), car le Silver complet ne pèse que 85 Mo.
