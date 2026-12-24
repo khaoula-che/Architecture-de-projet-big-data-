@@ -6,7 +6,7 @@
 
 | # | Décision | Justification |
 |---|---|---|
-| D1 | Kafka retiré : ingestion par batchs | Choix du cours (S2 p.6) : batchs incrémentaux. L'ancien code (streaming ligne par ligne) ne produisait pas de table Bronze et dupliquait à chaque relance. |
+| D1 | Ingestion par batchs incrémentaux | Choix du cours (S2 p.6) : des batchs rejouables sans doublon, suivis dans un batch log (D5, D6, D32). |
 | D2 | Source : API climato `/v2/journaliere` + `/ref/stations` (+ `/v2/records`, voir D23) | Remplace un CSV local non versionné. |
 | D3 | Périmètre de test : 10 stations Météo-France × années complètes 2003, 2019, 2022 | Petit pour construire et vérifier vite ; canicules connues ; années complètes pour couvrir chaleur, froid et pluie, sans appel API supplémentaire. |
 | D4 | Architecture API → zone brute → Bronze (2 programmes) | Schéma du cours (S2 p.13). Reconstruction sans rappeler l'API, preuve de ce qui a été reçu (SHA-256). |

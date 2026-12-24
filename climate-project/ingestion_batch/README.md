@@ -63,7 +63,6 @@ docker compose run --rm --service-ports ingestion python3 climate-project/ingest
 
 Le dossier du projet est **partagé** avec le conteneur : le code est lu depuis le disque local, et `climate-project/data/` y est écrit. Il n'est pas nécessaire de reconstruire l'image après une modification du code, seulement après une modification de `requirements.txt`.
 
-> Le fichier `climate-project/docker-compose.yml` correspond à l'ancienne ingestion Kafka (branche `ingestion`). Il n'est pas utilisé ici.
 
 ## Rejeu et reconstruction
 
@@ -91,4 +90,3 @@ Le dossier du projet est **partagé** avec le conteneur : le code est lu depuis 
 
 - Exécution locale (`local[*]`, 4 Go de mémoire pour Spark, réglable par `SPARK_DRIVER_MEMORY`). Le passage au stockage objet de l'école (S3) et au cluster changerait seulement les chemins de `config.yaml`.
 - `/ref/station-parametre` n'est pas ingéré.
-- L'ancienne ingestion Kafka (branche `ingestion`) est conservée mais n'est plus utilisée (D1).
