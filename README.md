@@ -72,9 +72,11 @@ Les données de l'API peuvent évoluer (une migration de la source est en cours)
 | Étape | Durée |
 |---|---|
 | Téléchargement | 1 h 49 |
-| Bronze | 22 à 60 s (53 min avant la décision D37) |
+| Bronze | 22 à 64 s (53 min avant la décision D37) |
 | Silver | 71 à 95 s |
-| Gold | 43 à 56 s (47,7 s avec 4 cœurs, meilleur compromis mesuré) |
+| Gold | environ 47 s avec les méthodes A et B (42 s avec la méthode A seule ; 4 cœurs = meilleur compromis mesuré) |
+
+OpenLineage (D41) ajoute environ 7 % de temps.
 
 Mesures détaillées (1, 2, 4 et 8 cœurs, 3 essais) : [`climate-project/mesures/`](climate-project/mesures/).
 
@@ -101,6 +103,7 @@ python3 climate-project/tests/test_silver_qualite.py       # règles de qualité
 python3 climate-project/tests/test_silver_incremental.py   # données en retard et corrections (10/10)
 python3 climate-project/tests/test_silver_reprise.py       # reprise après panne (7/7)
 python3 climate-project/tests/test_gold_episodes.py        # détection des épisodes (10/10)
+python3 climate-project/tests/test_gold_methode_b.py       # méthode B : seuils par station (8/8)
 ```
 
 Les tests travaillent sur des données fabriquées, dans un dossier temporaire : ils ne touchent jamais aux vraies données.
@@ -114,6 +117,8 @@ Les tests travaillent sur des données fabriquées, dans un dossier temporaire :
 
 ## Limites connues
 
+- 95 des 2 888 stations retenues n'ont aucune mesure : l'API répond avec 0 ligne (`"n": 0`) sur 1991-2022, surtout pour des stations de montagne des Alpes. La chaîne les accepte sans erreur ; le Silver compte 2 793 stations avec des mesures.
+- Avertissement OpenLineage connu dans les logs (« OpenLineageExtensionProvider … different classloaders ») : un module facultatif d'Iceberg n'est pas chargé ; aucun effet sur les données ni sur la carte de traçabilité.
 - Exécution locale (`local[*]`) : l'accès au cluster et au stockage S3 de l'école n'a pas été fourni. Seuls les chemins de `config.yaml` changeraient.
 - Méthode B (D42) : seulement 1 175 stations ont un seuil (au moins 15 saisons sur 1991-2020) ; pour les stations mesurées sur une partie de la période, le seuil est un peu trop haut (réchauffement). Méthode C (Météo-France) pour la canicule : amélioration possible.
 - La pluie (`rr`) de la source est surestimée d'environ 65 % : les fortes pluies sont hors du catalogue officiel (D31).

@@ -19,7 +19,7 @@ from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI.parent / "gold"))
-from build_gold import (EP, SILVER, TYPES, PUBLIES, creer_spark, detecter,  # noqa: E402
+from build_gold import (EP, TABLE_SILVER, TYPES, PUBLIES, creer_spark, detecter,  # noqa: E402
                         records, validation)
 
 SORTIE = ICI / "resultats" / "plan_gold.txt"
@@ -47,7 +47,7 @@ def compter(texte):
 def main():
     spark = creer_spark()
     spark.sparkContext.setLogLevel("ERROR")
-    silver = (spark.read.parquet(str(SILVER / "observations_jour"))
+    silver = (spark.table(TABLE_SILVER)                 # D38 : le Silver est une table Iceberg
                    .select("station_id", "nom_station", "departement", "latitude", "longitude",
                            "date", "tx", "qc_tx", "tn", "qc_tn", "rr", "qc_rr")
                    .cache())
