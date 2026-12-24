@@ -22,13 +22,14 @@ API climato ──extract_api.py──▶ ZONE BRUTE (JSON + SHA-256) ──load
 | Silver | Une ligne par station et par jour (tx, tn, rr), un statut qualité par mesure, quarantaine, **table Iceberg rangée par année**, corrections par MERGE (D38, D39) | [`silver/README.md`](climate-project/silver/README.md) |
 | Gold | Épisodes extrêmes, records par station et par mois, validation avec `/v2/records` | [`gold/README.md`](climate-project/gold/README.md) |
 
-Les décisions d'architecture (D1 à D39), avec leurs preuves mesurées, sont dans le journal des décisions (`docs/`). Les contrats de données (ODCS v3) sont dans [`climate-project/contracts/`](climate-project/contracts/).
+Les décisions d'architecture (D1 à D41), avec leurs preuves mesurées, sont dans le journal des décisions (`docs/`). Les contrats de données (ODCS v3) sont dans [`climate-project/contracts/`](climate-project/contracts/).
 
 ## Prérequis
 
 - Python 3.12, Java 17 ;
 - `pip install -r climate-project/ingestion_batch/requirements.txt` (PySpark 4.1.1, PyYAML) ;
 - environ **5 Go libres** sur le disque, et **16 Go de mémoire** conseillés (Spark utilise jusqu'à environ 4,5 Go) ;
+- **Internet la première fois** : Spark télécharge les bibliothèques Iceberg et OpenLineage, puis les garde sur l'ordinateur ;
 - **Internet la première fois** : Spark télécharge la bibliothèque Iceberg (`iceberg-spark-runtime-4.1_2.13`, version 1.11.0), puis la garde sur l'ordinateur ;
 - ou seulement **Docker Desktop** (voir [`ingestion_batch/README.md`](climate-project/ingestion_batch/README.md)).
 
@@ -76,6 +77,16 @@ Les données de l'API peuvent évoluer (une migration de la source est en cours)
 | Gold | 43 à 56 s (47,7 s avec 4 cœurs, meilleur compromis mesuré) |
 
 Mesures détaillées (1, 2, 4 et 8 cœurs, 3 essais) : [`climate-project/mesures/`](climate-project/mesures/).
+
+## Traçabilité (OpenLineage, D41)
+
+Chaque programme Spark note ce qu'il lit et écrit dans `climate-project/data/_meta/lineage/evenements.jsonl`. Pour voir la carte de la chaîne :
+
+```bash
+python3 climate-project/lineage/carte_lineage.py
+```
+
+Pour désactiver la traçabilité sans toucher au code : `OPENLINEAGE=0 ./climate-project/lancer_chaine.sh`.
 
 ## Tests
 

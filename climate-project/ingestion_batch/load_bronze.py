@@ -12,11 +12,14 @@ Usage :
 """
 import os
 import sys
+from pathlib import Path
 
 from pyspark.sql import SparkSession, functions as F
 from pyspark.sql.types import ArrayType, MapType, StructType
 
 from extract_api import CONFIG, PROJET, ecrire_log, lire_log, maintenant
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from lakehouse import avec_lineage  # noqa: E402  (D41 : OpenLineage)
 
 BRONZE = PROJET / CONFIG["chemins"]["bronze"]
 SOURCE = CONFIG["source"]
@@ -24,7 +27,7 @@ SOURCE = CONFIG["source"]
 
 def creer_spark():
     """Demarre Spark sur cette machine (tous les coeurs)."""
-    spark = (SparkSession.builder
+    spark = (avec_lineage(SparkSession.builder)          # D41 : OpenLineage si actif
              .appName("load_bronze")
              .master("local[*]")
              # Ne remplacer QUE les dossiers _batch_id ecrits (S2 p.17)
