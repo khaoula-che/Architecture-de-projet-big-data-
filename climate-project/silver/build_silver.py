@@ -35,7 +35,7 @@ from pyspark.sql import SparkSession, Window, functions as F
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingestion_batch"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from extract_api import CONFIG, PROJET, lire_log, maintenant  # noqa: E402
-from lakehouse import TABLE_SILVER, avec_iceberg  # noqa: E402
+from lakehouse import ENTREPOT, TABLE_SILVER, avec_iceberg  # noqa: E402
 
 try:                                    # Spark 4 : fonctions de partition dans F.partitioning
     from pyspark.sql.functions.partitioning import years as ANNEE_CACHE
@@ -161,6 +161,12 @@ def compter(df):
 
 def main():
     tout = "--tout" in sys.argv
+    # Donnees d'avant Iceberg (D38) : le rapport dit "tout est publie" mais la table Iceberg
+    # n'existe pas encore -> sans ce controle, rien ne serait publie et le Gold ne trouverait
+    # pas le Silver. On reconstruit alors tout le Silver depuis le Bronze.
+    if not tout and not (ENTREPOT / "silver" / "observations_jour" / "metadata").exists():
+        print("Table Iceberg du Silver absente : reconstruction complete depuis le Bronze (--tout).")
+        tout = True
     nouveaux = batchs_a_traiter(tout)
     if not nouveaux:
         print("Rien a publier : tous les batchs CHARGE sont deja dans le Silver.")
