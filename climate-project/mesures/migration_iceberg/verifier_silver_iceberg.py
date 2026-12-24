@@ -1,4 +1,7 @@
 """
+MIGRATION SEULEMENT (D38, 23/12/2026) : n'a de sens que tant que l'ancien Silver Parquet
+(data/silver/observations_jour) existe encore. Garde comme preuve de la migration.
+
 Etape I2 : compare la table Iceberg du Silver avec l'ancien Silver Parquet.
 Les deux doivent contenir exactement les memes lignes (hors _traite_le, annee, mois).
 Lecture seule : rien n'est modifie.
@@ -10,7 +13,7 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))       # dossier climate-project/
 from lakehouse import TABLE_SILVER, avec_iceberg  # noqa: E402
 from extract_api import CONFIG, PROJET  # noqa: E402
 

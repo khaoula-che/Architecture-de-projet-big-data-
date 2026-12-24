@@ -46,10 +46,12 @@ def commit():
 
 def lignes_silver():
     """Nombre de lignes lues (pour le debit), compte une seule fois."""
-    code = ("from pyspark.sql import SparkSession;"
-            "s=SparkSession.builder.master('local[*]').getOrCreate();"
+    code = (f"import sys; sys.path.insert(0, r'{PROJET}');"     # D38 : Silver = table Iceberg
+            "from lakehouse import TABLE_SILVER, avec_iceberg;"
+            "from pyspark.sql import SparkSession;"
+            "s=avec_iceberg(SparkSession.builder.master('local[*]')).getOrCreate();"
             "s.sparkContext.setLogLevel('ERROR');"
-            f"print('N=',s.read.parquet(r'{PROJET / 'data' / 'silver' / 'observations_jour'}').count())")
+            "print('N=',s.table(TABLE_SILVER).count())")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout
     m = re.search(r"N= (\d+)", out)
     return int(m.group(1)) if m else 0
