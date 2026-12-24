@@ -49,6 +49,13 @@ iceberg:
   catalogue: lake                    # nom du catalogue dans Spark (lake.silver.observations_jour)
   entrepot: data/iceberg             # dossier des tables Iceberg (ignore par Git, comme data/)
 
+# OpenLineage (bonus 3, D41) : chaque programme Spark note ce qu'il lit et ecrit (evenements JSON)
+openlineage:
+  actif: true                        # desactivable sans toucher au code : OPENLINEAGE=0
+  paquet: io.openlineage:openlineage-spark_2.13:1.56.0
+  espace: extremes_climatiques       # "namespace" des travaux dans les evenements
+  fichier: data/_meta/lineage/evenements.jsonl
+
 
 # Seuils de qualité du Silver
 qualite:
