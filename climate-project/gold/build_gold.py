@@ -1,14 +1,12 @@
 """
-build_gold.py - Couche Gold : Silver -> produits finaux (PySpark).
+build_gold.py - Couche Gold : Silver -> 6 tables Gold (tables Iceberg lake.gold.*, D45).
 
-Produit 3 tables (+ 1 table mise de cote) :
-  gold/episodes            catalogue OFFICIEL des episodes extremes, une ligne par episode
-                           (types dont le statut est "publie" : canicule, vague de froid)
-  gold/episodes_experimental  episodes des types "experimental" (fortes pluies, D31 :
-                           pluie de la source non fiable), meme schema, hors catalogue
-  gold/records_stations    nos records par station et par mois du calendrier
-  gold/validation_records  comparaison de nos records avec /v2/records de l'API
-                           (coherence + concordance)
+Tout le Gold est dans ce fichier, en 4 parties :
+  1. Methode A (seuils fixes)                -> episodes (catalogue officiel : canicule, vague de froid)
+                                                episodes_experimental (fortes pluies, D31, hors catalogue)
+  1 bis. Methode B (seuil par station, D42)  -> seuils_stations, episodes_methode_b
+  2. Records par station et par mois         -> records_stations
+  3. Validation avec /v2/records (D24, D35)  -> validation_records
 
 Regles (decisions D19 a D22, parametres dans config.yaml section "episodes") :
   - un jour "depasse" si sa mesure est OK ou SUSPECT et franchit le seuil ;
@@ -22,6 +20,7 @@ Usage (depuis la racine du depot) :
 """
 import os
 import shutil
+from datetime import date, timedelta
 import sys
 from pathlib import Path
 
@@ -132,6 +131,65 @@ def detecter(silver, type_ep, regle, tolerance):
         F.year("date_debut").alias("annee"))
 
 
+# ---------- Produit 1 bis : methode B (D42), seuils propres a chaque station ----------
+# Pour chaque station, sur sa normale 1991-2020 (config.yaml, section methode_b) :
+#   seuil de canicule = 95e percentile des tx d'ete (juin, juillet, aout) ;
+#   seuil de froid    = 5e percentile des tn d'hiver (decembre, janvier, fevrier).
+# Valeurs utilisables seulement (OK, SUSPECT). Une station n'a un seuil que si elle a au moins
+# 50 % de journees valides dans la saison de reference ; sinon statut INSUFFISANT, pas de seuil.
+# Meme detection que la methode A (detecter), seul le seuil change.
+MB = CONFIG["methode_b"]
+TYPES_B = ["canicule", "vague_froid"]
+
+
+def jours_saison(mois):
+    """Nombre de jours de la saison (mois donnes) dans la periode de reference."""
+    d, fin, n = date.fromisoformat(MB["reference_debut"]), date.fromisoformat(MB["reference_fin"]), 0
+    while d < fin:
+        n += d.month in mois
+        d += timedelta(days=1)
+    return n
+
+
+def calculer_seuils(silver):
+    """Une ligne par station : seuil, journees valides, couverture et statut pour chaque type."""
+    ref = silver.where((F.col("date") >= MB["reference_debut"]) & (F.col("date") < MB["reference_fin"]))
+    stations = silver.groupBy("station_id").agg(
+        F.first("nom_station").alias("nom_station"), F.first("departement").alias("departement"),
+        F.first("altitude").alias("altitude"))
+    res = stations
+    for t in TYPES_B:
+        r = MB[t]
+        m, total = r["mesure"], jours_saison(r["mois"])
+        valides = ref.where(F.month("date").isin(r["mois"]) & F.col(f"qc_{m}").isin(VALIDES)
+                            & F.col(m).isNotNull())
+        s = (valides.groupBy("station_id")
+                    .agg(F.round(F.percentile(m, r["percentile"]), 1).alias(f"seuil_{t}"),
+                         F.count("*").alias(f"jours_valides_{t}"))
+                    .withColumn(f"couverture_{t}", F.round(F.col(f"jours_valides_{t}") / total, 3)))
+        res = res.join(s, "station_id", "left")
+        ok = F.coalesce(F.col(f"couverture_{t}"), F.lit(0.0)) >= MB["couverture_min"]
+        res = (res.withColumn(f"statut_{t}", F.when(ok, "OK").otherwise("INSUFFISANT"))
+                  .withColumn(f"seuil_{t}", F.when(ok, F.col(f"seuil_{t}"))))
+    return res
+
+
+def episodes_methode_b(silver, seuils, tolerance):
+    """Episodes de la methode B : meme detection que la methode A (detecter), mais avec le seuil
+    de chaque station. Les stations sans seuil (statut INSUFFISANT) n'ont pas d'episode B."""
+    episodes = None
+    for t in TYPES_B:
+        r = MB[t]
+        s = silver.join(seuils.where(F.col(f"statut_{t}") == "OK")
+                              .select("station_id", F.col(f"seuil_{t}").alias("_seuil_b")),
+                        "station_id")
+        regle = {"mesure": r["mesure"], "sens": r["sens"], "jours_min": EP[t]["jours_min"],
+                 "seuil": F.col("_seuil_b"), "methode": "B_percentiles_station"}
+        e = detecter(s, t, regle, tolerance)
+        episodes = e if episodes is None else episodes.unionByName(e)
+    return episodes
+
+
 # ---------- Produit 2 : nos records par station et mois du calendrier ----------
 def records(silver):
     s = silver.withColumn("mois_calendaire", F.month("date"))
@@ -239,7 +297,6 @@ def main():
     ecrire_episodes(EXPERIMENTAUX, "episodes_experimental")
 
     # Produit 1 bis (D42) : methode B, seuils propres a chaque station (normale 1991-2020)
-    from methode_b import calculer_seuils, episodes_methode_b
     ecrire_gold(calculer_seuils(silver).coalesce(1), "seuils_stations")
     seuils = spark.table(table_gold("seuils_stations"))
     ecrire_gold(episodes_methode_b(silver, seuils, tol)
