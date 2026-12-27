@@ -14,7 +14,12 @@ Limites : les froids lus sur le graphique Meteo-France 1947-2025 n'ont que le
 mois (colonne precision = mois : la periode couvre tout le mois). Le meme corrige
 sert aux deux chaines, donc aucune n'est avantagee.
 
-## Les deux chaines (meme Gold en entree : lake.gold.episodes, methode A)
+## Les deux chaines (meme Gold en entree : lake.gold.episodes, catalogue hybride D47)
+Catalogue hybride : seuil B de la station si elle en a un, sinon seuil fixe A ;
+un episode n'y apparait qu'une fois.
+Modification du 27/12/2026, AVANT tout regard sur 2011-2022 : l'entree passe de la
+methode A au catalogue hybride, car avec la methode A les canicules moyennes touchent
+trop peu de stations (constate sur la periode de reglage 1991-2010 uniquement).
 - Chaine IA : regroupement DBSCAN (temps + carte) puis classement Isolation Forest.
 - Baseline (sans IA) : regroupement par date (jours consecutifs avec assez de
   stations en vague) puis classement par nombre de stations x duree.
