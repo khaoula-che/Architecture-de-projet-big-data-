@@ -18,8 +18,7 @@ from pathlib import Path
 from pyspark.sql import SparkSession, functions as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "gold"))
-from build_gold import detecter  # noqa: E402
-from methode_b import MB, calculer_seuils, episodes_methode_b  # noqa: E402
+from build_gold import MB, calculer_seuils, detecter, episodes_methode_b  # noqa: E402
 
 SCHEMA = ("station_id string, nom_station string, departement string, latitude double, "
           "longitude double, altitude double, date date, tx double, qc_tx string, "
