@@ -16,7 +16,7 @@ from pathlib import Path
 from pyspark.sql import functions as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "gold"))
-from build_gold import GOLD, TABLE_SILVER, VALIDES, creer_spark  # noqa: E402
+from build_gold import TABLE_SILVER, VALIDES, creer_spark, table_gold  # noqa: E402
 
 EVENEMENTS = [
     ("canicule", "Canicule d'aout 2003", "2003-08-01", "2003-08-15"),
@@ -31,9 +31,9 @@ MESURE = {"canicule": "tx", "vague_froid": "tn"}
 
 def main():
     spark = creer_spark()
-    a = spark.read.parquet(str(GOLD / "episodes"))
-    b = spark.read.parquet(str(GOLD / "episodes_methode_b"))
-    s = spark.read.parquet(str(GOLD / "seuils_stations"))
+    a = spark.table(table_gold("episodes"))
+    b = spark.table(table_gold("episodes_methode_b"))
+    s = spark.table(table_gold("seuils_stations"))
     silver = spark.table(TABLE_SILVER).select("station_id", "date", "tx", "qc_tx", "tn", "qc_tn")
     alt = F.col("altitude").cast("double")
     classe = F.when(alt < 500, "1. moins de 500 m").when(alt < 1000, "2. 500 a 1000 m").otherwise("3. 1000 m et plus")

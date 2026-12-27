@@ -30,7 +30,7 @@ from pyspark.sql import Column, SparkSession, Window, functions as F
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingestion_batch"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from extract_api import CONFIG, PROJET  # noqa: E402
-from lakehouse import TABLE_SILVER, avec_iceberg  # noqa: E402
+from lakehouse import TABLE_SILVER, avec_iceberg, ecrire_gold, nettoyer_gold, table_gold  # noqa: E402
 
 BRONZE = PROJET / CONFIG["chemins"]["bronze"]
 SILVER = PROJET / CONFIG["chemins"]["silver"]
@@ -224,47 +224,48 @@ def main():
 
     def ecrire_episodes(types, nom):
         if not types:                      # aucun type : on retire l'ancienne table
+            spark.sql(f"DROP TABLE IF EXISTS {table_gold(nom)}")
             shutil.rmtree(GOLD / nom, ignore_errors=True)
             return
         episodes = None
         for t in types:
             e = detecter(silver, t, EP[t], tol)
             episodes = e if episodes is None else episodes.unionByName(e)
-        (episodes.repartition("annee").sortWithinPartitions("station_id", "date_debut")
-                 .write.mode("overwrite").partitionBy("annee").parquet(str(GOLD / nom)))
+        # D45 : table Iceberg rangee par annee, publiee en une seule operation
+        ecrire_gold(episodes.repartition("annee").sortWithinPartitions("station_id", "date_debut"),
+                    nom, par_annee=True)
 
     ecrire_episodes(PUBLIES, "episodes")
     ecrire_episodes(EXPERIMENTAUX, "episodes_experimental")
 
     # Produit 1 bis (D42) : methode B, seuils propres a chaque station (normale 1991-2020)
     from methode_b import calculer_seuils, episodes_methode_b
-    calculer_seuils(silver).coalesce(1).write.mode("overwrite").parquet(str(GOLD / "seuils_stations"))
-    seuils = spark.read.parquet(str(GOLD / "seuils_stations"))
-    (episodes_methode_b(silver, seuils, tol)
-        .repartition("annee").sortWithinPartitions("station_id", "date_debut")
-        .write.mode("overwrite").partitionBy("annee").parquet(str(GOLD / "episodes_methode_b")))
+    ecrire_gold(calculer_seuils(silver).coalesce(1), "seuils_stations")
+    seuils = spark.table(table_gold("seuils_stations"))
+    ecrire_gold(episodes_methode_b(silver, seuils, tol)
+                .repartition("annee").sortWithinPartitions("station_id", "date_debut"),
+                "episodes_methode_b", par_annee=True)
 
     # Produit 2
     recs = records(silver)
-    recs.coalesce(1).write.mode("overwrite").parquet(str(GOLD / "records_stations"))
+    ecrire_gold(recs.coalesce(1), "records_stations")
 
     # Produit 3
-    recs = spark.read.parquet(str(GOLD / "records_stations"))
-    validation(spark, recs, silver).coalesce(1).write.mode("overwrite") \
-        .parquet(str(GOLD / "validation_records"))
+    recs = spark.table(table_gold("records_stations"))
+    ecrire_gold(validation(spark, recs, silver).coalesce(1), "validation_records")
 
     # ---------- Bilan ----------
-    ep = spark.read.parquet(str(GOLD / "episodes"))
+    ep = spark.table(table_gold("episodes"))
     print("=== Catalogue officiel des episodes ===")
     for r in ep.groupBy("type").count().orderBy("type").collect():
         print(f"  {r['type']:<14} {r['count']} episode(s)")
     if EXPERIMENTAUX:
-        ex = spark.read.parquet(str(GOLD / "episodes_experimental"))
+        ex = spark.table(table_gold("episodes_experimental"))
         print("\n=== Mis de cote (experimental, hors catalogue - D31) ===")
         for r in ex.groupBy("type").count().orderBy("type").collect():
             print(f"  {r['type']:<14} {r['count']} episode(s)")
 
-    eb = spark.read.parquet(str(GOLD / "episodes_methode_b"))
+    eb = spark.table(table_gold("episodes_methode_b"))
     print("\n=== Methode B : seuils propres a chaque station (D42) ===")
     for r in eb.groupBy("type").agg(F.count("*").alias("n"),
                                     F.countDistinct("station_id").alias("st")).orderBy("type").collect():
@@ -272,7 +273,7 @@ def main():
     for t in ("canicule", "vague_froid"):
         print(f"  stations avec un seuil {t:<12}: {seuils.where(F.col(f'statut_{t}') == 'OK').count()}")
 
-    v = spark.read.parquet(str(GOLD / "validation_records"))
+    v = spark.table(table_gold("validation_records"))
     print(f"\n=== Validation avec /v2/records ({v.count()} couples station x mois) ===")
     ko = 0
     for c in ["coherence_tx", "coherence_tn", "concordance_tx", "concordance_tn"]:
@@ -280,6 +281,10 @@ def main():
         ko += n.get("KO", 0)
         print(f"  {c:<15} OK={n.get('OK', 0):<5} ECART={n.get('ECART', 0):<4} KO={n.get('KO', 0):<4} NA={n.get('NA', 0)}")
 
+    # D45 : on ne garde que les 2 dernieres versions de chaque table Gold
+    nettoyer_gold(spark, ["episodes", "episodes_methode_b", "seuils_stations",
+                          "records_stations", "validation_records"]
+                         + (["episodes_experimental"] if EXPERIMENTAUX else []))
     spark.stop()
     print(f"\nBilan : {'VALIDE' if ko == 0 else 'A VERIFIER'} ({ko} KO)")
     sys.exit(1 if ko else 0)

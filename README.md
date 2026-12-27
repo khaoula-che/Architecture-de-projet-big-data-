@@ -125,8 +125,15 @@ Les tests travaillent sur des données fabriquées, dans un dossier temporaire :
 - On ne corrige jamais nous-mêmes une valeur de la source : une valeur douteuse est marquée (`SUSPECT`, `INVALIDE`), jamais modifiée.
 - Ajouter les fichiers un par un (`git add <fichier>`), jamais `git add .`.
 
+## Gold en Iceberg (D45)
+
+Les 6 tables du Gold sont des **tables Iceberg** (`lake.gold.episodes`, `lake.gold.episodes_methode_b`, `lake.gold.seuils_stations`, `lake.gold.records_stations`, `lake.gold.validation_records`, `lake.gold.episodes_experimental`), dans `climate-project/data/iceberg/gold/`. Chaque table est publiée **en une seule opération** : un lecteur (par exemple l'IA) voit l'ancienne version complète ou la nouvelle, jamais un Gold à moitié écrit (limite D27 levée). Seules les 2 dernières versions sont gardées. Vérifié le 27/12 : Gold Iceberg identique à l'ancien Gold Parquet (6 tables, 0 différence), sur 10 et sur 2 888 stations ; Gold complet en environ 60 s.
+
+Lecture : `spark.table("lake.gold.episodes")` (Spark avec les réglages de `climate-project/lakehouse.py`).
+
 ## Limites connues
 
+- **Ne pas utiliser le même dossier `data/` depuis le Mac et depuis Docker.** Iceberg note des chemins complets : une table écrite dans le conteneur (`/projet/...`) n'est plus lisible sur le Mac, et inversement (constaté le 27/12). Après un passage par Docker, `lancer_chaine.sh --rejouer` sur le Mac reconstruit tout.
 - 95 des 2 888 stations retenues n'ont aucune mesure : l'API répond avec 0 ligne (`"n": 0`) sur 1991-2022, surtout pour des stations de montagne des Alpes. La chaîne les accepte sans erreur ; le Silver compte 2 793 stations avec des mesures.
 - Avertissement OpenLineage connu dans les logs (« OpenLineageExtensionProvider … different classloaders ») : un module facultatif d'Iceberg n'est pas chargé ; aucun effet sur les données ni sur la carte de traçabilité.
 - Exécution locale (`local[*]`) : l'accès au cluster et au stockage S3 de l'école n'a pas été fourni. Seuls les chemins de `config.yaml` changeraient.

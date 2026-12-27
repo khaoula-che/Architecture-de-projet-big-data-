@@ -10,7 +10,7 @@ apiVersion: v3.0.2
 kind: DataContract
 id: gold-episodes-extremes
 name: Gold - episodes extremes, records et validation
-version: 1.4.0
+version: 1.5.0
 status: active
 domain: climat
 dataProduct: extremes-climatiques-france
@@ -43,7 +43,7 @@ description:
 schema:
   # -------------------- 1. Catalogue des épisodes --------------------
   - name: gold_episodes
-    physicalName: climate-project/data/gold/episodes
+    physicalName: lake.gold.episodes   # table Iceberg (D45), climate-project/data/iceberg/gold/episodes
     physicalType: table
     description: Une ligne par épisode extrême détecté.
     dataGranularityDescription: "Une ligne = un épisode (une station, un type, une période continue)."
@@ -141,7 +141,7 @@ schema:
 
   # -------------------- 1 bis. Méthode B (D42) --------------------
   - name: gold_episodes_methode_b
-    physicalName: climate-project/data/gold/episodes_methode_b
+    physicalName: lake.gold.episodes_methode_b   # table Iceberg (D45), climate-project/data/iceberg/gold/episodes_methode_b
     physicalType: table
     description: >
       Même schéma que gold_episodes, mais chaque station a ses propres seuils
@@ -153,7 +153,7 @@ schema:
     dataGranularityDescription: "Une ligne = un épisode (une station, un type, une période continue)."
 
   - name: gold_seuils_stations
-    physicalName: climate-project/data/gold/seuils_stations
+    physicalName: lake.gold.seuils_stations   # table Iceberg (D45), climate-project/data/iceberg/gold/seuils_stations
     physicalType: table
     description: >
       Seuils de la méthode B, une ligne par station. Valeurs OK ou SUSPECT de la
@@ -186,7 +186,7 @@ schema:
 
   # -------------------- 2. Records par station --------------------
   - name: gold_records_stations
-    physicalName: climate-project/data/gold/records_stations
+    physicalName: lake.gold.records_stations   # table Iceberg (D45), climate-project/data/iceberg/gold/records_stations
     physicalType: table
     description: >
       Nos records par station et par mois du calendrier, sur la période chargée
@@ -207,7 +207,7 @@ schema:
 
   # -------------------- 3. Validation avec /v2/records --------------------
   - name: gold_validation_records
-    physicalName: climate-project/data/gold/validation_records
+    physicalName: lake.gold.validation_records   # table Iceberg (D45), climate-project/data/iceberg/gold/validation_records
     physicalType: table
     description: >
       Comparaison de nos records avec ceux de l'API (/v2/records, depuis 1941).
