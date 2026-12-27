@@ -19,6 +19,32 @@ CATALOGUE = ICE["catalogue"]
 ENTREPOT = PROJET / ICE["entrepot"]
 TABLE_SILVER = f"{CATALOGUE}.silver.observations_jour"
 
+
+def table_gold(nom):
+    """D45 : nom complet d'une table Gold Iceberg (ex. lake.gold.episodes)."""
+    return f"{CATALOGUE}.gold.{nom}"
+
+
+def ecrire_gold(df, nom, par_annee=False):
+    """D45 : publie une table Gold en UNE seule operation (tout ou rien). Pendant l'ecriture,
+    les lecteurs (ex. l'IA) voient l'ancienne version complete ; ensuite la nouvelle, jamais
+    une moitie. createOrReplace garde l'ancienne version dans l'historique."""
+    df.sparkSession.sql(f"CREATE NAMESPACE IF NOT EXISTS {CATALOGUE}.gold")
+    w = df.writeTo(table_gold(nom)).using("iceberg").tableProperty("format-version", "2")
+    if par_annee:
+        from pyspark.sql import functions as F
+        w = w.partitionedBy(F.col("annee"))
+    w.createOrReplace()
+
+
+def nettoyer_gold(spark, noms, garder=2):
+    """D45 : chaque publication ajoute une version ; on ne garde que les `garder` dernieres."""
+    from datetime import datetime, timezone
+    maintenant = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    for nom in noms:
+        spark.sql(f"CALL {CATALOGUE}.system.expire_snapshots(table => 'gold.{nom}', "
+                  f"older_than => TIMESTAMP '{maintenant}', retain_last => {garder})")
+
 OL = CONFIG.get("openlineage", {})
 LINEAGE_ACTIF = bool(OL.get("actif")) and os.environ.get("OPENLINEAGE", "1") != "0"
 FICHIER_LINEAGE = PROJET / OL.get("fichier", "data/_meta/lineage/evenements.jsonl")

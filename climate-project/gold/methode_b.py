@@ -19,7 +19,7 @@ from pathlib import Path
 from pyspark.sql import functions as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_gold import CONFIG, GOLD, TABLE_SILVER, VALIDES, creer_spark  # noqa: E402
+from build_gold import CONFIG, TABLE_SILVER, VALIDES, creer_spark, ecrire_gold, table_gold  # noqa: E402
 
 MB = CONFIG["methode_b"]
 TYPES_B = ["canicule", "vague_froid"]
@@ -80,8 +80,8 @@ def main():
         "station_id", "nom_station", "departement", "altitude", "date",
         "tx", "qc_tx", "tn", "qc_tn")
     seuils = calculer_seuils(silver).cache()
-    seuils.write.mode("overwrite").parquet(str(GOLD / "seuils_stations"))
-    seuils = spark.read.parquet(str(GOLD / "seuils_stations"))
+    ecrire_gold(seuils, "seuils_stations")
+    seuils = spark.table(table_gold("seuils_stations"))
 
     n = seuils.count()
     print(f"=== Seuils de la methode B : {n} stations (reference {MB['reference_debut'][:4]}-"
