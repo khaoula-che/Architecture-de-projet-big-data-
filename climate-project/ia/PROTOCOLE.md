@@ -1,0 +1,27 @@
+# Protocole d'evaluation de la partie IA (fige le 27/12/2026, avant tout calcul)
+
+## Question
+Parmi les evenements trouves, les plus exceptionnels sont-ils les vraies vagues
+recensees par Meteo-France ? L'IA fait-elle mieux qu'une methode simple ?
+
+## Le corrigé
+`reference_evenements.csv` : vagues officielles Meteo-France (source par ligne).
+- reglage = 1991-2010 (8 canicules + 1 froid) : sert UNIQUEMENT a regler.
+- test = 2011-2022 (15 canicules + 2 froids) : sert UNE SEULE FOIS a noter.
+Ce fichier ne sera plus modifie apres ce commit.
+
+## Les deux chaines (meme Gold en entree : lake.gold.episodes, methode A)
+- Chaine IA : regroupement DBSCAN (temps + carte) puis classement Isolation Forest.
+- Baseline (sans IA) : regroupement par date (jours consecutifs avec assez de
+  stations en vague) puis classement par nombre de stations x duree.
+
+## Regles
+1. "Trouve" = un evenement et une vague officielle du meme type ont au moins
+   1 jour en commun. Une vague officielle ne compte qu'une fois.
+2. Mesure principale : canicules de la periode test. On prend le top 10 de
+   chaque chaine et on compte les vagues officielles retrouvees (sur 15).
+3. Le froid (2 vagues seulement en test) est donne a titre d'indication.
+4. Les reglages des deux chaines sont choisis sur 1991-2010 seulement, de la
+   meme facon. Apres le test sur 2011-2022, on ne change plus rien.
+5. Verdict : l'IA "gagne" si elle retrouve strictement plus de vagues que la
+   baseline. Egalite ou defaite : resultat ecrit tel quel dans le dossier.
