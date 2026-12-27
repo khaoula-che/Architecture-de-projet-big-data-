@@ -4,11 +4,15 @@
 Parmi les evenements trouves, les plus exceptionnels sont-ils les vraies vagues
 recensees par Meteo-France ? L'IA fait-elle mieux qu'une methode simple ?
 
-## Le corrigé
-`reference_evenements.csv` : vagues officielles Meteo-France (source par ligne).
-- reglage = 1991-2010 (8 canicules + 1 froid) : sert UNIQUEMENT a regler.
+## Le corrige
+`reference_evenements.csv` : vagues nationales officielles Meteo-France, 1991-2022
+(source par ligne).
+- reglage = 1991-2010 (8 canicules + 11 froids) : sert UNIQUEMENT a regler.
 - test = 2011-2022 (15 canicules + 2 froids) : sert UNE SEULE FOIS a noter.
 Ce fichier ne sera plus modifie apres ce commit.
+Limites : les froids lus sur le graphique Meteo-France 1947-2025 n'ont que le
+mois (colonne precision = mois : la periode couvre tout le mois). Le meme corrige
+sert aux deux chaines, donc aucune n'est avantagee.
 
 ## Les deux chaines (meme Gold en entree : lake.gold.episodes, methode A)
 - Chaine IA : regroupement DBSCAN (temps + carte) puis classement Isolation Forest.
