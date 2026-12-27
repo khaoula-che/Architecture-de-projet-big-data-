@@ -1,7 +1,7 @@
 # tests.yml - Tests automatiques (C2)
 # A chaque push (toutes les branches) et a chaque pull request vers main, GitHub prepare une
 # machine Ubuntu avec Java 17, Python 3.12 et PySpark 4.1.1 (memes versions que nos Mac et que
-# l'image Docker), puis lance les 5 suites de tests du projet (48 tests).
+# l'image Docker), puis lance les 4 suites de tests du projet (51 tests).
 # Aucune vraie donnee n'est utilisee : chaque test fabrique ses propres donnees en memoire ou
 # dans un dossier temporaire. Resultat visible dans l'onglet "Actions" du depot.
 
@@ -47,13 +47,9 @@ jobs:
             ~/.ivy2.5.2
           key: ivy-${{ hashFiles('climate-project/ingestion_batch/config.yaml') }}
 
-      - name: Gold - detection des episodes
+      - name: Gold - episodes (methodes A et B, D47)
         if: success() || failure()
-        run: python3 climate-project/tests/test_gold_episodes.py
-
-      - name: Gold - methode B (D42)
-        if: success() || failure()
-        run: python3 climate-project/tests/test_gold_methode_b.py
+        run: python3 climate-project/tests/test_gold.py
 
       - name: Silver - regles de qualite
         if: success() || failure()
