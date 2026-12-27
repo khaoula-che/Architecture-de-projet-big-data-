@@ -34,3 +34,10 @@ trop peu de stations (constate sur la periode de reglage 1991-2010 uniquement).
    meme facon. Apres le test sur 2011-2022, on ne change plus rien.
 5. Verdict : l'IA "gagne" si elle retrouve strictement plus de vagues que la
    baseline. Egalite ou defaite : resultat ecrit tel quel dans le dossier.
+
+## Reglages retenus (choisis sur 1991-2010 uniquement)
+Regle d'egalite : si plusieurs reglages ont le meme score, on prend le plus petit.
+- Baseline, canicule : seuil 2 % des stations (4/8 vagues officielles 1991-2010 dans le top 10 ;
+  2, 5, 10, 15 et 20 % font aussi 4/8).
+- Baseline, froid : seuil 5 % (9/11 ; 5, 10, 15 et 30 % font aussi 9/11).
+- Chaine IA (DBSCAN) : a venir.
