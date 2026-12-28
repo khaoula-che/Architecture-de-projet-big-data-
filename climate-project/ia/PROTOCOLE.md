@@ -40,4 +40,16 @@ Regle d'egalite : si plusieurs reglages ont le meme score, on prend le plus peti
 - Baseline, canicule : seuil 2 % des stations (4/8 vagues officielles 1991-2010 dans le top 10 ;
   2, 5, 10, 15 et 20 % font aussi 4/8).
 - Baseline, froid : seuil 5 % (9/11 ; 5, 10, 15 et 30 % font aussi 9/11).
-- Chaine IA (DBSCAN) : a venir.
+- Chaine IA (DBSCAN), grille K 25/50/100/200 km par jour, rayon 100 a 400 km, 5/10/20 voisins
+  (elargie car le meilleur etait en bordure ; le score n'a pas augmente : plateau) :
+  canicule : K 25, rayon 200 km, 5 voisins (6/8 ; baseline 4/8) ;
+  froid : K 25, rayon 100 km, 20 voisins (8/11 ; baseline 9/11).
+  Classement provisoire identique aux deux chaines (stations x duree) : la difference vient
+  du seul regroupement. Details : ia/resultats/reglage_*.csv.
+
+## Precision du 28/12/2026 (avant tout regard sur 2011-2022)
+- Regle 1 precisee : un evenement ne retrouve qu'UNE vague officielle (celle avec le plus
+  de jours en commun), pour qu'un evenement geant ne compte pas plusieurs vagues.
+  Elle s'applique aux deux chaines ; le reglage de la baseline est donc relance.
+- Egalite pour DBSCAN : la premiere combinaison dans l'ordre K, puis rayon, puis
+  minimum de voisins croissants.
