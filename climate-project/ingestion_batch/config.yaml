@@ -1,0 +1,118 @@
+# Configuration de l'ingestion par batchs (couche Bronze)
+# Périmètre complet : 2 888 stations x 1 période de 32 ans (1991-2022) = 2 888 batchs de mesures
+
+source: climato                      # nom de la source, écrit dans la colonne _source
+
+api:
+  base_url: https://climato.chom.engineering
+  timeout_s: 15                      # temps d'attente max d'une réponse (secondes) - valeur conseillee par la doc de l'API
+  tentatives: 2                      # 1 essai + 1 seul reessai (doc de l'API : un seul retry apres 2 s sur 503)
+  pause_s: 2                         # pause entre deux essais (secondes)
+
+# ---------- Périmètre (tâche A) ----------
+#   complet : les stations de la liste écrite par choisir_stations.py (D33, D33 bis : 2 888 stations)
+#   test    : les 10 stations ci-dessous, pour développer et tester vite (environ 25 s de téléchargement)
+# On peut aussi choisir sans modifier ce fichier : PERIMETRE=test python3 ingestion_batch/extract_api.py
+perimetre: complet
+liste_stations: data/_meta/stations_retenues.csv   # créée par choisir_stations.py (hors Git, dans data/)
+
+# Stations du périmètre "test" (et contrôle de choisir_stations.py : elles doivent être retenues).
+# Identifiants entre guillemets : sinon "07015" deviendrait le nombre 7015
+stations:
+  - "07015"   # Lille-Lesquin
+  - "07110"   # Brest-Guipavas
+  - "07156"   # Paris-Montsouris
+  - "07190"   # Strasbourg-Entzheim
+  - "07480"   # Lyon-Bron
+  - "07486"   # Grenoble-St Geoirs
+  - "07510"   # Bordeaux-Mérignac
+  - "07630"   # Toulouse-Blagnac
+  - "07650"   # Marseille-Marignane
+  - "07690"   # Nice - Côte d'Azur
+
+# D32 : 1 batch = 1 station x 32 ans. La date de fin est EXCLUE par l'API (donc jusqu'au 31/12/2022).
+# 11 688 jours au plus par station, sous le plafond de 20 000 lignes par appel : pas de pagination.
+periodes:
+  - { debut: "1991-01-01", fin: "2023-01-01" }
+
+chemins:
+  raw: data/raw                      # zone brute : réponses de l'API, jamais modifiées
+  bronze: data/bronze                # table Bronze (Parquet)
+  batch_log: data/_meta/batch_log.csv
+  silver: data/silver
+  rapport_silver: data/_meta/rapport_qualite_silver.csv
+  gold: data/gold
+
+# Iceberg (branche iceberg) : format de table du Silver, catalogue local sur le disque
+iceberg:
+  paquet: org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.11.0
+  catalogue: lake                    # nom du catalogue dans Spark (lake.silver.observations_jour)
+  entrepot: data/iceberg             # dossier des tables Iceberg (ignore par Git, comme data/)
+
+# OpenLineage (bonus 3, D41) : chaque programme Spark note ce qu'il lit et ecrit (evenements JSON)
+openlineage:
+  actif: true                        # desactivable sans toucher au code : OPENLINEAGE=0
+  paquet: io.openlineage:openlineage-spark_2.13:1.56.0
+  espace: extremes_climatiques       # "namespace" des travaux dans les evenements
+  fichier: data/_meta/lineage/evenements.jsonl
+
+
+# Seuils de qualité du Silver
+qualite:
+  temp_min: -50          # en dessous : température impossible -> INVALIDE
+  temp_max: 55           # au-dessus : température impossible -> INVALIDE
+  pluie_suspecte: 500    # au-dessus (mm en un jour) : à vérifier -> SUSPECT
+  amplitude_max: 30      # D34 : tx - tn au-dessus (°C) : journée impossible -> tx et tn INVALIDE
+                         #       (mesuré au palier 100 : max réel 29,4 ; au-dessus, que des erreurs)
+
+
+# Validation du Gold avec /v2/records (D35)
+validation:
+  tolerance_tn: 1.0      # écart tn <= 1 °C -> ECART (pas KO) : minimum de 24 relevés horaires
+                         # contre minimum officiel continu (mesuré palier 100 : écarts 0,1 à 0,9 °C)
+                         # -> cohérence tn, et concordance tx/tn dans les deux sens (palier 500 : 8 cas de -0,2 à -0,9)
+  tolerance_concordance: 3.0   # D35 corrigée (palier 500) : concordance tx et tn -> ECART si l'écart
+                               # va dans le sens attendu (notre tx plus froide, notre tn plus chaude :
+                               # 24 relevés horaires ratent le vrai extrême) et vaut au plus 3 °C
+                               # (mesuré palier 500 : jusqu'à 2,5 °C). Ou écart <= tolerance_tn dans les deux sens. Sinon KO.
+
+# Définition des épisodes extrêmes (décisions D19 à D22)
+# Methode B (D42) : seuils propres a chaque station, calcules sur sa normale 1991-2020
+methode_b:
+  reference_debut: "1991-01-01"      # inclus
+  reference_fin: "2021-01-01"        # exclu -> 30 annees 1991-2020
+  couverture_min: 0.50               # part minimale de journees valides dans la saison de reference
+                                     # (D42 : 50 % = 15 saisons ; 80 % ne laissait que ~630 stations sur 2 793)
+  canicule:
+    mesure: tx
+    sens: haut
+    mois: [6, 7, 8]                  # ete : juin, juillet, aout
+    percentile: 0.95                 # seuil = 95e percentile des tx d'ete de la station
+  vague_froid:
+    mesure: tn
+    sens: bas
+    mois: [12, 1, 2]                 # hiver : decembre, janvier, fevrier
+    percentile: 0.05                 # seuil = 5e percentile des tn d'hiver de la station
+
+episodes:
+  methode: A_seuils_fixes          # D19 : A maintenant, B (par station) puis C (Météo-France) plus tard
+  jours_manquants_toleres: 1       # D21 : 1 jour manquant ne coupe pas un épisode (provisoire)
+  canicule:
+    mesure: tx
+    sens: haut                     # un jour compte si tx >= seuil
+    seuil: 35
+    jours_min: 3
+    statut: publie                 # D31 : valide avec /v2/records
+  vague_froid:
+    mesure: tn
+    sens: bas                      # un jour compte si tn <= seuil
+    seuil: -5
+    jours_min: 3
+    statut: publie                 # D31 : valide avec /v2/records
+  fortes_pluies:
+    mesure: rr
+    sens: haut
+    seuil: 50
+    jours_min: 1
+    statut: experimental           # D31 : pluie de la source non fiable (biais ~+65 %, valeurs aberrantes)
+                                   #       -> gold/episodes_experimental, hors catalogue officiel

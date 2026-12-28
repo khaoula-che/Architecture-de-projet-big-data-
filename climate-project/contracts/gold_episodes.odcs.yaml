@@ -1,0 +1,265 @@
+# =====================================================================
+# Contrat de données : couche Gold (catalogue des épisodes extrêmes,
+# records par station, validation avec /v2/records)
+# Format : ODCS v3
+# Consommateurs : l'IA (regroupement / détection d'épisodes atypiques),
+#                 le dossier d'architecture, la soutenance
+# =====================================================================
+
+apiVersion: v3.0.2
+kind: DataContract
+id: gold-episodes-extremes
+name: Gold - episodes extremes, records et validation
+version: 1.5.0
+status: active
+domain: climat
+dataProduct: extremes-climatiques-france
+
+description:
+  purpose: >
+    Catalogue officiel des épisodes extrêmes (canicules, vagues de froid)
+    détectés dans le Silver ; les fortes pluies sont mises de côté dans
+    gold/episodes_experimental (même schéma, D31), records par station et par mois, et preuve de
+    correction par comparaison avec les records de l'API (/v2/records).
+  usage: >
+    Base de l'usage IA et des analyses. Chaque épisode indique la méthode et le
+    seuil utilisés, le nombre de jours manquants tolérés et la présence de
+    valeurs SUSPECT.
+  limitations: >
+    Méthode A (seuils fixes nationaux) : tx >= 35 °C au moins 3 jours (canicule),
+    tn <= -5 °C au moins 3 jours (vague de froid), rr >= 50 mm (fortes pluies,
+    1 jour suffit). Un seuil fixe n'a pas le même sens dans tous les climats :
+    passage prévu à la méthode B (seuils propres à chaque station) puis
+    comparaison à la méthode C (Météo-France, canicule). Tolérance d'un jour
+    manquant (D21) provisoire. Les épisodes aux bords des périodes chargées
+    peuvent être tronqués. Périmètre actuel : TEST (10 stations, 1991-2022).
+    Gold recalculé en entier à chaque exécution.
+    D31 : la pluie (rr) de la source n'est pas fiable (cumuls annuels 1,6 à 1,7
+    fois les normales Météo-France 1991-2020, valeurs aberrantes à Paris les
+    28-30/11/2000, rr presque absent en 1991-1992). Les épisodes de fortes pluies
+    sont donc hors catalogue (gold/episodes_experimental) en attendant la
+    réponse du professeur ; rr_max de records_stations n'est pas validé.
+
+schema:
+  # -------------------- 1. Catalogue des épisodes --------------------
+  - name: gold_episodes
+    physicalName: lake.gold.episodes   # table Iceberg (D45), climate-project/data/iceberg/gold/episodes
+    physicalType: table
+    description: Une ligne par épisode extrême détecté.
+    dataGranularityDescription: "Une ligne = un épisode (une station, un type, une période continue)."
+    properties:
+      - name: episode_id
+        logicalType: string
+        required: true
+        primaryKey: true
+        description: "station_id + type + date_debut. Ex. 07480_canicule_2003-08-03"
+      - name: station_id
+        logicalType: string
+        required: true
+        description: "Identifiant de la station (ic_id)."
+      - name: nom_station
+        logicalType: string
+        description: "Nom de la station."
+      - name: departement
+        logicalType: string
+      - name: latitude
+        logicalType: number
+      - name: longitude
+        logicalType: number
+      - name: type
+        logicalType: string
+        required: true
+        description: "canicule ou vague_froid (catalogue officiel) ; fortes_pluies dans gold/episodes_experimental (D31)"
+      - name: date_debut
+        logicalType: date
+        required: true
+        description: "Premier jour qui dépasse le seuil."
+      - name: date_fin
+        logicalType: date
+        required: true
+        description: "Dernier jour qui dépasse le seuil."
+      - name: duree_jours
+        logicalType: integer
+        required: true
+        description: "date_fin - date_debut + 1 (jours manquants tolérés compris)."
+      - name: nb_jours_seuil
+        logicalType: integer
+        required: true
+        description: "Jours qui dépassent réellement le seuil (>= 3 pour chaleur et froid)."
+      - name: nb_jours_manquants
+        logicalType: integer
+        required: true
+        description: "Jours ABSENT ou INVALIDE tolérés à l'intérieur de l'épisode (D21)."
+      - name: intensite
+        logicalType: number
+        description: "tx max (canicule, °C), tn min (vague de froid, °C), rr max (fortes pluies, mm)."
+      - name: moyenne
+        logicalType: number
+        description: "Moyenne de la mesure sur les jours qui dépassent le seuil."
+      - name: cumul_rr
+        logicalType: number
+        description: "Cumul de pluie de l'épisode en mm (fortes_pluies uniquement, sinon NULL)."
+      - name: contient_suspect
+        logicalType: boolean
+        required: true
+        description: "Vrai si au moins une valeur SUSPECT a été utilisée (D22)."
+      - name: methode
+        logicalType: string
+        required: true
+        description: "Méthode de détection : A_seuils_fixes (gold/episodes) ou B_percentiles_station (gold/episodes_methode_b, D42)"
+      - name: seuil
+        logicalType: number
+        required: true
+        description: "Seuil utilisé (°C ou mm) : le même partout en méthode A, celui de la station en méthode B."
+      - name: annee
+        logicalType: integer
+        partitioned: true
+        partitionKeyPosition: 1
+        description: "Année de date_debut (partition)."
+    quality:
+      - name: identifiant_unique
+        type: sql
+        description: "Un seul épisode par episode_id"
+        query: >
+          SELECT COUNT(*) FROM (SELECT episode_id FROM gold_episodes
+          GROUP BY episode_id HAVING COUNT(*) > 1)
+        mustBe: 0
+      - name: duree_coherente
+        type: sql
+        description: "duree_jours = nb_jours_seuil + nb_jours_manquants, et date_fin >= date_debut"
+        query: >
+          SELECT COUNT(*) FROM gold_episodes
+          WHERE duree_jours <> nb_jours_seuil + nb_jours_manquants OR date_fin < date_debut
+        mustBe: 0
+      - name: duree_minimale
+        type: sql
+        description: "Au moins 3 jours au-dessus du seuil pour la chaleur et le froid"
+        query: >
+          SELECT COUNT(*) FROM gold_episodes
+          WHERE type IN ('canicule','vague_froid') AND nb_jours_seuil < 3
+        mustBe: 0
+
+  # -------------------- 1 bis. Méthode B (D42) --------------------
+  - name: gold_episodes_methode_b
+    physicalName: lake.gold.episodes_methode_b   # table Iceberg (D45), climate-project/data/iceberg/gold/episodes_methode_b
+    physicalType: table
+    description: >
+      Même schéma que gold_episodes, mais chaque station a ses propres seuils
+      (gold_seuils_stations) : canicule = tx au-dessus du 95e percentile de ses tx
+      d'été 1991-2020 ; vague de froid = tn sous le 5e percentile de ses tn d'hiver.
+      Au moins 3 jours, 1 jour manquant toléré. Seules les stations au statut OK
+      ont des épisodes. Mesure une anomalie pour l'endroit, pas un danger absolu :
+      les deux catalogues (A et B) sont gardés.
+    dataGranularityDescription: "Une ligne = un épisode (une station, un type, une période continue)."
+
+  - name: gold_seuils_stations
+    physicalName: lake.gold.seuils_stations   # table Iceberg (D45), climate-project/data/iceberg/gold/seuils_stations
+    physicalType: table
+    description: >
+      Seuils de la méthode B, une ligne par station. Valeurs OK ou SUSPECT de la
+      saison de référence (config.yaml, section methode_b). Couverture = journées
+      utilisables / journées de la saison sur 1991-2020 ; seuil calculé seulement
+      si couverture >= 50 % (15 saisons), sinon statut INSUFFISANT et seuil vide.
+    dataGranularityDescription: "Une ligne = une station."
+    properties:
+      - { name: station_id, logicalType: string, required: true, primaryKey: true }
+      - { name: nom_station, logicalType: string }
+      - { name: departement, logicalType: string }
+      - { name: altitude, logicalType: number }
+      - { name: seuil_canicule, logicalType: number, description: "95e percentile des tx de juin-août 1991-2020 (°C), vide si INSUFFISANT" }
+      - { name: jours_valides_canicule, logicalType: integer }
+      - { name: couverture_canicule, logicalType: number, description: "Part des 2 760 journées d'été 1991-2020" }
+      - { name: statut_canicule, logicalType: string, description: "OK / INSUFFISANT" }
+      - { name: seuil_vague_froid, logicalType: number, description: "5e percentile des tn de décembre-février 1991-2020 (°C), vide si INSUFFISANT" }
+      - { name: jours_valides_vague_froid, logicalType: integer }
+      - { name: couverture_vague_froid, logicalType: number, description: "Part des 2 708 journées d'hiver 1991-2020" }
+      - { name: statut_vague_froid, logicalType: string, description: "OK / INSUFFISANT" }
+    quality:
+      - name: seuil_si_ok
+        type: sql
+        description: "Un seuil existe si et seulement si le statut est OK"
+        query: >
+          SELECT COUNT(*) FROM gold_seuils_stations
+          WHERE (statut_canicule = 'OK') <> (seuil_canicule IS NOT NULL)
+             OR (statut_vague_froid = 'OK') <> (seuil_vague_froid IS NOT NULL)
+        mustBe: 0
+
+  # -------------------- 2. Records par station --------------------
+  - name: gold_records_stations
+    physicalName: lake.gold.records_stations   # table Iceberg (D45), climate-project/data/iceberg/gold/records_stations
+    physicalType: table
+    description: >
+      Nos records par station et par mois du calendrier, sur la période chargée
+      (valeurs OK ou SUSPECT uniquement). Même grain que /v2/records.
+    dataGranularityDescription: "Une ligne = une station x un mois du calendrier (1 à 12)."
+    properties:
+      - { name: station_id, logicalType: string, required: true, primaryKey: true, primaryKeyPosition: 1 }
+      - { name: mois_calendaire, logicalType: integer, required: true, primaryKey: true, primaryKeyPosition: 2 }
+      - { name: nom_station, logicalType: string }
+      - { name: n_jours, logicalType: integer, description: "Jours disponibles pour ce mois" }
+      - { name: annees_couvertes, logicalType: string, description: "Ex. 2003,2019,2022" }
+      - { name: tx_max, logicalType: number, description: "Jour le plus chaud (°C)" }
+      - { name: tx_max_date, logicalType: date }
+      - { name: tn_min, logicalType: number, description: "Nuit la plus froide (°C)" }
+      - { name: tn_min_date, logicalType: date }
+      - { name: rr_max, logicalType: number, description: "Jour le plus pluvieux (mm), absent de /v2/records" }
+      - { name: rr_max_date, logicalType: date }
+
+  # -------------------- 3. Validation avec /v2/records --------------------
+  - name: gold_validation_records
+    physicalName: lake.gold.validation_records   # table Iceberg (D45), climate-project/data/iceberg/gold/validation_records
+    physicalType: table
+    description: >
+      Comparaison de nos records avec ceux de l'API (/v2/records, depuis 1941).
+      Cohérence : nos extrêmes ne dépassent jamais un record historique.
+      Concordance : si la date du record de l'API est dans nos données, notre
+      valeur ce jour-là est identique (tolérance 0,05).
+      Les records de l'API viennent de la même source (v2) : il s'agit d'un
+      contrôle de cohérence de la chaîne, pas d'une référence indépendante.
+    dataGranularityDescription: "Une ligne = une station x un mois du calendrier."
+    properties:
+      - { name: station_id, logicalType: string, required: true, primaryKey: true, primaryKeyPosition: 1 }
+      - { name: mois_calendaire, logicalType: integer, required: true, primaryKey: true, primaryKeyPosition: 2 }
+      - { name: coherence_tx, logicalType: string, description: "OK / KO / NA" }
+      - { name: coherence_tn, logicalType: string, description: "OK / ECART / KO / NA (ECART : écart <= 1 °C, D35)" }
+      - { name: concordance_tx, logicalType: string, description: "OK / ECART / KO / NA (ECART : écart <= 1 °C, ou notre tx plus froide de 3 °C au plus, D35) ; NA : record hors de nos années" }
+      - { name: concordance_tn, logicalType: string, description: "OK / ECART / KO / NA (ECART : écart <= 1 °C, ou notre tn plus chaude de 3 °C au plus, D35)" }
+    quality:
+      - name: aucun_ko
+        type: sql
+        description: "Aucune incohérence ni discordance"
+        query: >
+          SELECT COUNT(*) FROM gold_validation_records
+          WHERE 'KO' IN (coherence_tx, coherence_tn, concordance_tx, concordance_tn)
+        mustBe: 0
+
+servers:
+  - server: local
+    type: local
+    format: parquet
+    path: climate-project/data/gold/
+    description: "Stockage local (test). Plus tard : stockage objet S3 de l'école"
+
+team:
+  - username: equipe-extremes-climatiques
+    role: owner
+
+customProperties:
+  - property: producteur
+    value: climate-project/gold/build_gold.py
+  - property: dependances
+    value: "Silver observations_jour (contrat silver-observations-jour) + Bronze v2_records (dernière version)"
+  - property: parametres
+    value: "config.yaml, sections episodes (méthode A : seuils, durée minimale, tolérance) et methode_b (période de référence, percentiles, couverture minimale)"
+  - property: tests
+    value: "test_gold_episodes.py (10 tests), test_gold_methode_b.py (8 tests) ; validation /v2/records à chaque exécution ; comparaison A/B : mesures/comparer_methodes.py"
+  - property: resultatsTest
+    value: >
+      Périmètre 10 stations x 2003, 2019, 2022 (v1.0.0) : 28 canicules, 13 vagues
+      de froid, 99 épisodes de fortes pluies ; cohérence 120/120, concordance 17 OK
+      (tx) et 7 OK (tn), 0 KO. Périmètre 10 stations x 1991-2022 : à compléter.
+  - property: questionsOuvertes
+    value: >
+      Bornes horaires de la « journée » de l'API (0h-24h ou 6h-6h UTC).
+      Pluie de la source non fiable (D31) : question envoyée au professeur
+      (double comptage des cumuls infra-journaliers ?).
