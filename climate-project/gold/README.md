@@ -70,7 +70,7 @@ Le Gold est **recalculé en entier** à chaque exécution (le calcul incrémenta
 ## Test de la détection
 
 ```bash
-python3 climate-project/tests/test_gold_episodes.py
+python3 climate-project/tests/test_gold.py
 ```
 Ce test fabrique des séries de jours en mémoire et vérifie : durée minimale, tolérance d'un jour manquant, coupure, bords, froid, pluie (1 jour, plusieurs jours, cumul), SUSPECT. Attendu : **`10/10 tests reussis`**.
 

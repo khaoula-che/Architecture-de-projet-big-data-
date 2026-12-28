@@ -1,10 +1,11 @@
 """
-build_gold.py - Couche Gold : Silver -> 6 tables Gold (tables Iceberg lake.gold.*, D45).
+build_gold.py - Couche Gold : Silver -> 5 tables Gold (tables Iceberg lake.gold.*, D45).
 
 Tout le Gold est dans ce fichier, en 4 parties :
-  1. Methode A (seuils fixes)                -> episodes (catalogue officiel : canicule, vague de froid)
-                                                episodes_experimental (fortes pluies, D31, hors catalogue)
-  1 bis. Methode B (seuil par station, D42)  -> seuils_stations, episodes_methode_b
+  1. Episodes, methode hybride (D47)         -> episodes (catalogue officiel : canicule, vague de froid)
+     seuil B de la station si elle en a un,     une ligne par episode, colonne methode = seuil utilise
+     sinon seuil fixe A (35 / -5 degC)       -> episodes_experimental (fortes pluies, D31, methode A)
+  1 bis. Seuils par station (methode B, D42) -> seuils_stations
   2. Records par station et par mois         -> records_stations
   3. Validation avec /v2/records (D24, D35)  -> validation_records
 
@@ -190,6 +191,21 @@ def episodes_methode_b(silver, seuils, tolerance):
     return episodes
 
 
+def episodes_catalogue(silver, seuils, tolerance):
+    """D47 : catalogue des episodes, methode hybride. Pour chaque type, une station qui a
+    un seuil B (statut OK) est detectee avec son seuil ; les autres (statut INSUFFISANT)
+    avec le seuil fixe A. Chaque station n'a donc qu'UNE methode par type : un episode
+    n'apparait qu'une fois. La colonne methode dit quel seuil a ete utilise."""
+    episodes = episodes_methode_b(silver, seuils, tolerance)
+    for t in PUBLIES:
+        s = silver
+        if t in TYPES_B:          # secours A : seulement les stations sans seuil B
+            avec_seuil = seuils.where(F.col(f"statut_{t}") == "OK").select("station_id")
+            s = silver.join(avec_seuil, "station_id", "left_anti")
+        episodes = episodes.unionByName(detecter(s, t, EP[t], tolerance))
+    return episodes
+
+
 # ---------- Produit 2 : nos records par station et mois du calendrier ----------
 def records(silver):
     s = silver.withColumn("mois_calendaire", F.month("date"))
@@ -293,15 +309,16 @@ def main():
         ecrire_gold(episodes.repartition("annee").sortWithinPartitions("station_id", "date_debut"),
                     nom, par_annee=True)
 
-    ecrire_episodes(PUBLIES, "episodes")
-    ecrire_episodes(EXPERIMENTAUX, "episodes_experimental")
-
-    # Produit 1 bis (D42) : methode B, seuils propres a chaque station (normale 1991-2020)
+    # Produit 1 bis (D42) : seuils propres a chaque station (normale 1991-2020)
     ecrire_gold(calculer_seuils(silver).coalesce(1), "seuils_stations")
     seuils = spark.table(table_gold("seuils_stations"))
-    ecrire_gold(episodes_methode_b(silver, seuils, tol)
+
+    # D47 : catalogue hybride (seuil B de la station, sinon seuil fixe A)
+    ecrire_gold(episodes_catalogue(silver, seuils, tol)
                 .repartition("annee").sortWithinPartitions("station_id", "date_debut"),
-                "episodes_methode_b", par_annee=True)
+                "episodes", par_annee=True)
+    spark.sql(f"DROP TABLE IF EXISTS {table_gold('episodes_methode_b')} PURGE")  # table d'avant D47
+    ecrire_episodes(EXPERIMENTAUX, "episodes_experimental")
 
     # Produit 2
     recs = records(silver)
@@ -313,20 +330,18 @@ def main():
 
     # ---------- Bilan ----------
     ep = spark.table(table_gold("episodes"))
-    print("=== Catalogue officiel des episodes ===")
-    for r in ep.groupBy("type").count().orderBy("type").collect():
-        print(f"  {r['type']:<14} {r['count']} episode(s)")
+    print("=== Catalogue des episodes (D47 : methode hybride, seuil B sinon seuil A) ===")
+    for r in (ep.groupBy("methode", "type")
+                .agg(F.count("*").alias("n"), F.countDistinct("station_id").alias("st"))
+                .orderBy("methode", "type").collect()):
+        print(f"  {r['methode']:<22} {r['type']:<12} {r['n']} episode(s) sur {r['st']} station(s)")
     if EXPERIMENTAUX:
         ex = spark.table(table_gold("episodes_experimental"))
         print("\n=== Mis de cote (experimental, hors catalogue - D31) ===")
         for r in ex.groupBy("type").count().orderBy("type").collect():
             print(f"  {r['type']:<14} {r['count']} episode(s)")
 
-    eb = spark.table(table_gold("episodes_methode_b"))
-    print("\n=== Methode B : seuils propres a chaque station (D42) ===")
-    for r in eb.groupBy("type").agg(F.count("*").alias("n"),
-                                    F.countDistinct("station_id").alias("st")).orderBy("type").collect():
-        print(f"  {r['type']:<14} {r['n']} episode(s) sur {r['st']} station(s)")
+    print("\n=== Methode B : stations qui ont un seuil (D42) ===")
     for t in ("canicule", "vague_froid"):
         print(f"  stations avec un seuil {t:<12}: {seuils.where(F.col(f'statut_{t}') == 'OK').count()}")
 
@@ -339,7 +354,7 @@ def main():
         print(f"  {c:<15} OK={n.get('OK', 0):<5} ECART={n.get('ECART', 0):<4} KO={n.get('KO', 0):<4} NA={n.get('NA', 0)}")
 
     # D45 : on ne garde que les 2 dernieres versions de chaque table Gold
-    nettoyer_gold(spark, ["episodes", "episodes_methode_b", "seuils_stations",
+    nettoyer_gold(spark, ["episodes", "seuils_stations",
                           "records_stations", "validation_records"]
                          + (["episodes_experimental"] if EXPERIMENTAUX else []))
     spark.stop()
