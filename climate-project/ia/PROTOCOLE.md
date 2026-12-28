@@ -75,3 +75,35 @@ Regle d'egalite : si plusieurs reglages ont le meme score, on prend le plus peti
 - Limite : un evenement ne retrouve qu'une vague, donc 10/15 est le maximum d'un top 10 ;
   les trois top 10 sont parfaits et la mesure ne peut pas les departager.
 - Aucun reglage n'a ete modifie apres l'examen. Les pistes d'amelioration sont des perspectives.
+
+## Analyse exploratoire (apres l'examen, 28/12/2026)
+
+**Cette analyse a ete faite APRES l'examen. Elle ne remplace pas le verdict officiel
+(egalite) et aucun reglage officiel n'a ete change.** Script : `exploration.py`,
+resultats : `resultats/exploration.csv`.
+
+Controle : avec le top 10, le script redonne exactement les resultats officiels
+(reglage et examen).
+
+**Essai 1 - une mesure qui ne plafonne pas (top 15 et top 20, memes chaines).**
+
+| Canicule, periode test | Top 10 | Top 15 | Top 20 |
+|---|---|---|---|
+| Baseline | 10/15 | 13/15 | 15/15 |
+| IA (DBSCAN + Isolation Forest) | 10/15 | 12/15 | 12/15 |
+| DBSCAN simple | 10/15 | 11/15 | 12/15 |
+
+Sur la periode test, avec plus de place, la baseline retrouve le plus de vagues : DBSCAN
+colle des vagues proches dans le temps. Sur la periode de reglage, c'est l'inverse
+(DBSCAN simple 8/8 des le top 15, baseline 6/8). Aucune methode ne gagne sur les deux
+periodes : le verdict d'egalite est confirme.
+
+**Essai 2 - DBSCAN plus strict sur les dates (K = 100 au lieu de 25).**
+Sur l'examen, l'IA passe de 12/15 a 14/15 (top 20). Mais sur la periode de reglage, les
+resultats baissent (canicule top 20 : 4/8 au lieu de 7/8 ; froid top 10 : 5/11 au lieu
+de 8/11). K = 100 n'est donc pas adopte : il a ete trouve en regardant l'examen et il est
+moins bon sur les annees de reglage. Cet essai montre pourquoi l'examen n'est lance
+qu'une seule fois.
+
+**Limite.** En froid, la periode test ne contient que 2 vagues officielles : la precision
+n'y est pas interpretable. Le froid reste une indication.
