@@ -5,6 +5,7 @@ Contenu :
   1. charger()             : episodes du Gold (catalogue hybride D47) + stations qui mesurent chaque jour
   2. evenements_baseline() : chaine SANS IA (regle par date, voir PROTOCOLE.md)
   3. evenements_dbscan()   : chaine IA, regroupement DBSCAN (temps + carte)
+     noter_isolation_forest() : chaine IA, note d'exceptionnalite (IA-3)
   4. charger_reference(), dans_periode(), compter_trouves() : comparaison au corrige
   5. sauver()              : ecrit un tableau de resultats dans ia/resultats/
 """
@@ -22,6 +23,10 @@ REGLAGE = ("1991-01-01", "2010-12-31")
 TEST = ("2011-01-01", "2022-12-31")
 KM_LAT, KM_LON = 111.0, 77.0          # km par degre (latitude ; longitude en France, ~46 degN)
 COLONNES = ["methode", "type", "debut", "fin", "duree_jours", "nb_stations", "score"]
+# Reglages retenus sur 1991-2010 (PROTOCOLE.md, "Reglages retenus")
+REGLAGE_BASELINE = {"canicule": 2, "vague_froid": 5}                       # seuil en %
+REGLAGE_DBSCAN = {"canicule": (25, 200, 5), "vague_froid": (25, 100, 20)}   # K, rayon km, voisins
+CRITERES_IF = ["nb_stations", "duree_jours", "intensite", "etendue_km"]
 
 
 def charger(spark, table_gold, table_silver):
@@ -87,12 +92,32 @@ def evenements_dbscan(ep, type_gold, k_km_par_jour, rayon_km, min_voisins):
     e = e[e["groupe"] >= 0]
     if e.empty:
         return pd.DataFrame(columns=COLONNES)
+    e["x_km"], e["y_km"] = e["longitude"] * KM_LON, e["latitude"] * KM_LAT
     g = e.groupby("groupe").agg(debut=("date_debut", "min"), fin=("date_fin", "max"),
-                                nb_stations=("station_id", "nunique")).reset_index(drop=True)
+                                nb_stations=("station_id", "nunique"),
+                                intensite=("intensite", "mean"),
+                                x_min=("x_km", "min"), x_max=("x_km", "max"),
+                                y_min=("y_km", "min"), y_max=("y_km", "max")).reset_index(drop=True)
     g["duree_jours"] = (g["fin"] - g["debut"]).dt.days + 1
     g["score"] = g["nb_stations"] * g["duree_jours"]
+    # etendue = diagonale du rectangle qui contient les stations de l'evenement (km)
+    g["etendue_km"] = np.hypot(g["x_max"] - g["x_min"], g["y_max"] - g["y_min"]).round(0)
+    g["intensite"] = g["intensite"].round(1)
     g["methode"], g["type"] = "ia", type_gold
-    return g[COLONNES]
+    return g[COLONNES + ["intensite", "etendue_km"]]
+
+
+def noter_isolation_forest(ev_apprentissage, ev_a_noter):
+    """Chaine IA, etape IA-3 : note d'exceptionnalite. Isolation Forest apprend sur les
+    evenements de la periode de reglage (1991-2010), puis note ev_a_noter.
+    Reglages fixes a l'avance : 4 criteres (CRITERES_IF), 200 arbres, graine 42.
+    note_if : plus elle est haute, plus l'evenement est facile a isoler (rare)."""
+    from sklearn.ensemble import IsolationForest
+    modele = IsolationForest(n_estimators=200, random_state=42)
+    modele.fit(ev_apprentissage[CRITERES_IF].to_numpy())
+    ev = ev_a_noter.copy()
+    ev["note_if"] = (-modele.score_samples(ev[CRITERES_IF].to_numpy())).round(4)
+    return ev
 
 
 def charger_reference():

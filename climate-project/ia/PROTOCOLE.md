@@ -53,3 +53,17 @@ Regle d'egalite : si plusieurs reglages ont le meme score, on prend le plus peti
   Elle s'applique aux deux chaines ; le reglage de la baseline est donc relance.
 - Egalite pour DBSCAN : la premiere combinaison dans l'ordre K, puis rayon, puis
   minimum de voisins croissants.
+
+## Isolation Forest (IA-3), reglages fixes a l'avance (28/12/2026, avant de lancer)
+- 4 criteres par evenement : nb_stations, duree_jours, intensite (moyenne des extremes),
+  etendue_km (diagonale du rectangle des stations) ; 200 arbres ; graine 42.
+- Apprentissage sur les evenements DBSCAN de 1991-2010 uniquement ; pas de recherche de
+  reglages. Le top 10 de la chaine IA est classe par cette note.
+
+## Resultat du reglage IA-3 et lignes de l'examen (28/12/2026, avant tout regard sur 2011-2022)
+- Sur 1991-2010, Isolation Forest fait 5/8 (canicule) et 8/11 (froid), contre 6/8 et 8/11 pour
+  le classement simple des memes evenements DBSCAN : il remonte des evenements rares mais petits
+  (ex. 4 stations de montagne, 10-24/08/1997). Reglages NON modifies (fixes a l'avance).
+- L'examen 2011-2022 rapportera 3 lignes : baseline ; chaine IA officielle (DBSCAN + Isolation
+  Forest, qui seule donne le verdict, regle 5) ; DBSCAN + classement simple (information :
+  apport de chaque morceau).
