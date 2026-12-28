@@ -109,13 +109,14 @@ python3 climate-project/tests/test_silver_qualite.py       # règles de qualité
 python3 climate-project/tests/test_silver_incremental.py   # données en retard et corrections (10/10)
 python3 climate-project/tests/test_silver_reprise.py       # reprise après panne (7/7)
 python3 climate-project/tests/test_gold.py               # Gold : detection, methode B, catalogue hybride (21/21)
+python3 climate-project/tests/test_ia.py                 # IA : corrige, baseline, DBSCAN, evaluation (15/15)
 ```
 
 Les tests travaillent sur des données fabriquées, dans un dossier temporaire : ils ne touchent jamais aux vraies données.
 
 ### Tests automatiques sur GitHub (D43)
 
-À chaque `push` (toutes les branches) et à chaque pull request vers `main`, GitHub Actions relance les 4 suites de tests (51 tests depuis D47) sur une machine neuve (Ubuntu, Java 17, Python 3.12, PySpark 4.1.1), à partir du seul contenu du dépôt : fichier `.github/workflows/tests.yml`. Le résultat (✅ ou ❌) s'affiche à côté de chaque commit et dans l'onglet **Actions**. Première exécution le 24/12 : tout vert en 8 min 13.
+À chaque `push` (toutes les branches) et à chaque pull request vers `main`, GitHub Actions relance les 5 suites de tests (66 tests depuis D48) sur une machine neuve (Ubuntu, Java 17, Python 3.12, PySpark 4.1.1), à partir du seul contenu du dépôt : fichier `.github/workflows/tests.yml`. Le résultat (✅ ou ❌) s'affiche à côté de chaque commit et dans l'onglet **Actions**. Première exécution le 24/12 : tout vert en 8 min 13.
 
 ## Règles de l'équipe
 
@@ -133,6 +134,16 @@ Lecture : `spark.table("lake.gold.episodes")` (Spark avec les réglages de `clim
 ## Catalogue hybride des épisodes (D47)
 
 La table `episodes` contient **une ligne par épisode**. Pour chaque station et chaque type, on utilise le **seuil B** de la station (95e / 5e percentile sur 1991-2020) si elle a assez d'historique, sinon le **seuil fixe A** (35 / -5 °C). La colonne `methode` indique le seuil utilisé. Une station n'a qu'une méthode par type : un épisode n'apparaît qu'une fois. Sur 2 888 stations : 17 049 canicules (B : 14 737 sur 1 175 stations ; secours A : 2 312 sur 747 stations) et 36 570 vagues de froid (B : 17 128 sur 1 187 stations ; secours A : 19 442 sur 1 175 stations). Les méthodes A et B « pures » restent calculables avec `mesures/comparer_methodes.py`.
+
+## Partie IA (D48)
+
+Dossier `climate-project/ia/`. **Question** : parmi les événements trouvés, les plus exceptionnels sont-ils les vraies vagues recensées par Météo-France, et l'IA fait-elle mieux qu'une méthode simple ? Le corrigé (`reference_evenements.csv`, 36 vagues officielles) et les règles (`PROTOCOLE.md`) ont été fixés avant tout calcul.
+
+- **Baseline (sans IA)** : un jour compte si assez de stations sont en vague ; les jours qui se suivent forment un événement ; classement par stations × durée.
+- **IA** : DBSCAN regroupe les épisodes proches dans le temps et sur la carte ; Isolation Forest note les événements (exceptionnalité).
+- **Réglage** sur 1991-2010 (`regler_*.py`), **examen unique** sur 2011-2022 (`examen.py`) ; résultats dans `ia/resultats/`.
+
+**Résultat** : égalité, 10/15 canicules officielles dans le top 10 pour l'IA comme pour la baseline (2/2 pour le froid). Le gain n'est pas démontré : les deux top 10 sont parfaits et la mesure plafonne. DBSCAN retrouve des vagues que la baseline rate (2013, 2016), mais fusionne des vagues proches dans le temps (2015, 2020, 2022). Perspectives : une mesure qui ne plafonne pas, un K plus grand, des critères d'Isolation Forest sans les petits événements, un nouvel examen sur 2023-2025.
 
 ## Limites connues
 

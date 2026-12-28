@@ -67,3 +67,11 @@ Regle d'egalite : si plusieurs reglages ont le meme score, on prend le plus peti
 - L'examen 2011-2022 rapportera 3 lignes : baseline ; chaine IA officielle (DBSCAN + Isolation
   Forest, qui seule donne le verdict, regle 5) ; DBSCAN + classement simple (information :
   apport de chaque morceau).
+
+## Resultat de l'examen 2011-2022 (28/12/2026, lance une seule fois, commit 44bd353)
+- Canicules (15 vagues) : baseline 10/15 ; IA officielle (DBSCAN + Isolation Forest) 10/15 ;
+  information DBSCAN + stations x duree 10/15. Froid (indication) : 2/2 pour les trois.
+- VERDICT (regle 5) : EGALITE. Le gain de l'IA n'est pas demontre.
+- Limite : un evenement ne retrouve qu'une vague, donc 10/15 est le maximum d'un top 10 ;
+  les trois top 10 sont parfaits et la mesure ne peut pas les departager.
+- Aucun reglage n'a ete modifie apres l'examen. Les pistes d'amelioration sont des perspectives.
