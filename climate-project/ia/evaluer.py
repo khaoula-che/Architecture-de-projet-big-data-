@@ -89,10 +89,15 @@ def lire_entrees(fichier_episodes=EPISODES, fichier_reference=REFERENCE):
     episodes = pd.read_parquet(fichier_episodes)
     if "methode" in episodes.columns:
         episodes = episodes[episodes["methode"] == "A_seuils_fixes"]
-    reference = pd.read_csv(fichier_reference)
+    # Le corrige fige nomme ses dates debut / fin ; le reste du code utilise date_debut / date_fin
+    reference = pd.read_csv(fichier_reference).rename(columns={"debut": "date_debut", "fin": "date_fin"})
     manque = {"type", "date_debut", "date_fin"} - set(reference.columns)
     if manque:
         sys.exit(f"Colonnes absentes du corrige : {sorted(manque)}")
+    reference["type"] = reference["type"].replace({"froid": "vague_froid"})   # meme nom que dans le Gold
+    inconnus = set(reference["type"]) - set(TYPES)
+    if inconnus:
+        sys.exit(f"Types inconnus dans le corrige : {sorted(inconnus)}")
     reference["date_debut"] = pd.to_datetime(reference["date_debut"])
     reference["date_fin"] = pd.to_datetime(reference["date_fin"])
     return episodes, reference
