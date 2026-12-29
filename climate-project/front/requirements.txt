@@ -1,6 +1,5 @@
-# Bibliotheques de l interface (front + agent), en plus de ingestion_batch/requirements.txt
+# Bibliotheques de l interface (front), en plus de ingestion_batch/requirements.txt
 streamlit
 altair
 pydeck
-mistralai
 pyarrow
