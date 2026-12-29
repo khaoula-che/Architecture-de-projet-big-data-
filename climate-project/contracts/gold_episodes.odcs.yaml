@@ -106,7 +106,7 @@ schema:
       - name: methode
         logicalType: string
         required: true
-        description: "Seuil utilisé (D47, méthode hybride) : B_percentiles_station si la station a un seuil B (statut OK dans gold_seuils_stations), sinon A_seuils_fixes. Une seule méthode par station et par type : chaque épisode n\'apparaît qu\'une fois."
+        description: "Seuil utilisé (D47, méthode hybride) : B_percentiles_station si la station a un seuil B (statut OK dans gold_seuils_stations), sinon A_seuils_fixes. Une seule méthode par station et par type : chaque épisode n'apparaît qu'une fois."
       - name: seuil
         logicalType: number
         required: true
