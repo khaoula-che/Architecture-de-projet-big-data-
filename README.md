@@ -6,6 +6,23 @@ La chaîne télécharge 32 ans de mesures quotidiennes (1991–2022) de **2 888 
 
 Source : API climato (`https://climato.chom.engineering`), sans clé : `/v2/journaliere`, `/ref/stations` et `/v2/records`.
 
+## Interface d'exploration (front, D49)
+
+Une application web (Streamlit), écrite par Khaoula Chetioui, pour explorer le Gold : bande des
+32 années, chiffres clés, carte des stations, palmarès, et **Vigie**, un agent qui répond en
+français aux questions sur les épisodes (API Mistral). Elle affiche le **catalogue hybride (D47)** :
+17 049 canicules et 36 570 vagues de froid sur les 2 888 stations.
+Ce n'est pas l'IA évaluée du projet (partie IA, D48) : c'est une interface de consultation.
+
+```bash
+pip install -r climate-project/front/requirements.txt
+python3 climate-project/front/exporter_gold.py   # copie le Gold dans data/front/episodes.parquet
+streamlit run climate-project/front/app.py        # ouvre http://localhost:8501
+```
+
+L'agent Vigie demande une clé Mistral : `MISTRAL_API_KEY=...` dans un fichier `.env` à la racine
+du dépôt (ignoré par Git), ou en variable d'environnement. Sans clé, le reste de l'application fonctionne.
+
 ## Équipe
 
 - Sirine Hamiche
