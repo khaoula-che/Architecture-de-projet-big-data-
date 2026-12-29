@@ -10,7 +10,7 @@ apiVersion: v3.0.2
 kind: DataContract
 id: gold-episodes-extremes
 name: Gold - episodes extremes, records et validation
-version: 1.6.0
+version: 1.6.1
 status: active
 domain: climat
 dataProduct: extremes-climatiques-france
@@ -29,16 +29,18 @@ description:
     Méthode A (seuils fixes nationaux) : tx >= 35 °C au moins 3 jours (canicule),
     tn <= -5 °C au moins 3 jours (vague de froid), rr >= 50 mm (fortes pluies,
     1 jour suffit). Un seuil fixe n'a pas le même sens dans tous les climats :
-    passage prévu à la méthode B (seuils propres à chaque station) puis
-    comparaison à la méthode C (Météo-France, canicule). Tolérance d'un jour
+    d'où la méthode B (seuils propres à chaque station, D42) et le catalogue
+    hybride (D47) : seuil B si la station en a un, sinon seuil A. Méthode C
+    (Météo-France, canicule) non faite. Tolérance d'un jour
     manquant (D21) provisoire. Les épisodes aux bords des périodes chargées
-    peuvent être tronqués. Périmètre actuel : TEST (10 stations, 1991-2022).
+    peuvent être tronqués. Périmètre : 2 888 stations de métropole et de Corse,
+    1991-2022 (D33 bis).
     Gold recalculé en entier à chaque exécution.
     D31 : la pluie (rr) de la source n'est pas fiable (cumuls annuels 1,6 à 1,7
     fois les normales Météo-France 1991-2020, valeurs aberrantes à Paris les
     28-30/11/2000, rr presque absent en 1991-1992). Les épisodes de fortes pluies
-    sont donc hors catalogue (gold/episodes_experimental) en attendant la
-    réponse du professeur ; rr_max de records_stations n'est pas validé.
+    sont donc hors catalogue (gold/episodes_experimental), avec l'accord du
+    professeur ; rr_max de records_stations n'est pas validé.
 
 schema:
   # -------------------- 1. Catalogue des épisodes --------------------
@@ -106,7 +108,7 @@ schema:
       - name: methode
         logicalType: string
         required: true
-        description: "Seuil utilisé (D47, méthode hybride) : B_percentiles_station si la station a un seuil B (statut OK dans gold_seuils_stations), sinon A_seuils_fixes. Une seule méthode par station et par type : chaque épisode n\'apparaît qu\'une fois."
+        description: "Seuil utilisé (D47, méthode hybride) : B_percentiles_station si la station a un seuil B (statut OK dans gold_seuils_stations), sinon A_seuils_fixes. Une seule méthode par station et par type : chaque épisode n'apparaît qu'une fois."
       - name: seuil
         logicalType: number
         required: true
@@ -224,9 +226,9 @@ schema:
 servers:
   - server: local
     type: local
-    format: parquet
-    path: climate-project/data/gold/
-    description: "Stockage local (test). Plus tard : stockage objet S3 de l'école"
+    format: iceberg
+    path: climate-project/data/iceberg/gold
+    description: "Tables Iceberg lake.gold.* (D45), stockage local. Plus tard : stockage objet S3 de l'école"
 
 team:
   - username: equipe-extremes-climatiques
@@ -245,7 +247,9 @@ customProperties:
     value: >
       Périmètre 10 stations x 2003, 2019, 2022 (v1.0.0) : 28 canicules, 13 vagues
       de froid, 99 épisodes de fortes pluies ; cohérence 120/120, concordance 17 OK
-      (tx) et 7 OK (tn), 0 KO. Périmètre 10 stations x 1991-2022 : à compléter.
+      (tx) et 7 OK (tn), 0 KO. Périmètre 2 888 stations x 1991-2022 (v1.6.0) :
+      catalogue hybride 17 049 canicules et 36 570 vagues de froid, 35 740 épisodes
+      de fortes pluies expérimentaux, 32 008 records, 35 KO (0,11 %).
   - property: questionsOuvertes
     value: >
       Bornes horaires de la « journée » de l'API (0h-24h ou 6h-6h UTC).

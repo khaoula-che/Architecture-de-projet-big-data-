@@ -9,7 +9,7 @@ apiVersion: v3.0.2
 kind: DataContract
 id: bronze-v2-journaliere
 name: Bronze - mesures journalieres v2
-version: 1.0.0                  # à augmenter si la table change
+version: 1.0.1                  # à augmenter si la table change
 status: active
 domain: climat
 dataProduct: extremes-climatiques-france
@@ -26,7 +26,8 @@ description:
     Aucune valeur n'est contrôlée ni convertie : tous les champs de l'API sont
     en texte. Pas de dédoublonnage : si deux batchs se recouvraient, un même
     (ic_id, date) pourrait apparaître deux fois. Contrôles et dédoublonnage
-    sont faits en Silver. Périmètre actuel : TEST (10 stations, 2003/2019/2022).
+    sont faits en Silver. Périmètre : 2 888 stations de métropole et de Corse,
+    1991-2022 (D33 bis), un batch par station sur 32 ans (D32).
 
 # ---------- Description de la table et de ses colonnes ----------
 schema:
@@ -144,7 +145,7 @@ servers:
     type: local
     format: parquet
     path: climate-project/data/bronze/v2_journaliere/**/*.parquet
-    description: "Stockage local (test). Plus tard : stockage objet S3 de l'école"
+    description: "Stockage local (un dossier data/ par environnement). Plus tard : stockage objet S3 de l'école"
 
 # ---------- Qui est responsable ----------
 team:
