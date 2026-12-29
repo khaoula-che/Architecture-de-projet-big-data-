@@ -6,22 +6,6 @@ La chaîne télécharge 32 ans de mesures quotidiennes (1991–2022) de **2 888 
 
 Source : API climato (`https://climato.chom.engineering`), sans clé : `/v2/journaliere`, `/ref/stations` et `/v2/records`.
 
-## Interface d'exploration (front, D49)
-
-Une application web (Streamlit), écrite par Khaoula Chetioui, pour explorer le Gold : bande des
-32 années, chiffres clés, carte des stations, palmarès, et **Vigie**, un agent qui répond en
-français aux questions sur les épisodes (API Mistral). Elle affiche le **catalogue hybride (D47)** :
-17 049 canicules et 36 570 vagues de froid sur les 2 888 stations.
-Ce n'est pas l'IA évaluée du projet (partie IA, D48) : c'est une interface de consultation.
-
-```bash
-pip install -r climate-project/front/requirements.txt
-python3 climate-project/front/exporter_gold.py   # copie le Gold dans data/front/episodes.parquet
-streamlit run climate-project/front/app.py        # ouvre http://localhost:8501
-```
-
-L'agent Vigie demande une clé Mistral : `MISTRAL_API_KEY=...` dans un fichier `.env` à la racine
-du dépôt (ignoré par Git), ou en variable d'environnement. Sans clé, le reste de l'application fonctionne.
 
 ## Équipe
 
@@ -54,7 +38,7 @@ Les décisions d'architecture (D1 à D42), avec leurs preuves mesurées, sont da
 - environ **5 Go libres** sur le disque, et **16 Go de mémoire** conseillés (Spark utilise jusqu'à environ 4,5 Go) ;
 - **Internet la première fois** : Spark télécharge les bibliothèques Iceberg et OpenLineage, puis les garde sur l'ordinateur ;
 - **Internet la première fois** : Spark télécharge la bibliothèque Iceberg (`iceberg-spark-runtime-4.1_2.13`, version 1.11.0), puis la garde sur l'ordinateur ;
-- ou seulement **Docker Desktop** (au moins 6 Go de mémoire ; image 0.2 : Iceberg et OpenLineage inclus, testée le 24/12 avec `docker compose run --rm ingestion ./climate-project/lancer_chaine.sh --rejouer`) — (voir [`ingestion_batch/README.md`](climate-project/ingestion_batch/README.md)).
+- ou seulement **Docker Desktop** (au moins 6 Go de mémoire ; image 0.2 : Iceberg et OpenLineage inclus, testée avec `docker compose run --rm ingestion ./climate-project/lancer_chaine.sh --rejouer`) — (voir [`ingestion_batch/README.md`](climate-project/ingestion_batch/README.md)).
 
 ## Lancer toute la chaîne
 
@@ -77,7 +61,7 @@ Le téléchargement est **volontairement séquentiel** (un appel à la fois, pau
 
 Le périmètre se règle dans `climate-project/ingestion_batch/config.yaml` (`perimetre: complet` ou `test`), ou sans modifier le fichier avec la variable `PERIMETRE=test`.
 
-## Résultats attendus (périmètre complet, données téléchargées les 22 et 23/12/2026)
+## Résultats attendus (périmètre complet, données téléchargées)
 
 | Étage | Résultat |
 |---|---|
