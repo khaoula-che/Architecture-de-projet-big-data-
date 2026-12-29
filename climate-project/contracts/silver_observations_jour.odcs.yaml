@@ -8,7 +8,7 @@ apiVersion: v3.0.2
 kind: DataContract
 id: silver-observations-jour
 name: Silver - observations journalieres
-version: 1.3.0
+version: 1.3.1
 status: active
 domain: climat
 dataProduct: extremes-climatiques-france
@@ -28,7 +28,8 @@ description:
     variables hétérogènes, ce qui n'est pas notre cas (3 variables).
     Point faible : si l'on ajoute beaucoup de mesures (vent, pression,
     neige...), le format long deviendra plus intéressant.
-    Périmètre actuel : TEST (10 stations, années 2003, 2019, 2022).
+    Périmètre : 2 888 stations de métropole et de Corse, 1991-2022 (D33 bis),
+    soit 14 996 377 lignes.
 
 schema:
   # -------------------- Table principale --------------------
