@@ -1,22 +1,17 @@
 """
-app.py - Front du projet : rayures des annees, carte, palmares et agent IA « Vigie » (Mistral).
+app.py - Front du projet : rayures des annees, chiffres cles, carte et palmares.
 
 Usage (depuis la racine du depot, pour que le theme .streamlit/config.toml soit lu) :
   python3 climate-project/front/exporter_gold.py     # une fois, apres la chaine
   streamlit run climate-project/front/app.py
 """
 import os
-import sys
 from pathlib import Path
 
 import altair as alt
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent import creer_client, repondre  # noqa: E402
-from outils import METHODES  # noqa: E402
 
 # FRONT_EPISODES : autre fichier (utile pour essayer le front avec des donnees fabriquees)
 FICHIER = Path(os.environ.get("FRONT_EPISODES",
@@ -103,8 +98,7 @@ if len(pire):
 else:
     k4.metric(f"Record · {amb['mesure']}", "—", border=True, height="stretch")
 
-carte, palmares, vigie = st.tabs([":material/public: Carte", ":material/military_tech: Palmarès",
-                                  ":material/radar: Vigie, l'agent IA"])
+carte, palmares = st.tabs([":material/public: Carte", ":material/military_tech: Palmarès"])
 
 # ---------- Onglet 1 : carte sombre ----------
 with carte:
@@ -162,62 +156,3 @@ with palmares:
 
     with st.expander(f"Tous les épisodes de la sélection ({len(vue)})", icon=":material/table_rows:"):
         st.dataframe(vue.drop(columns=["latitude", "longitude", "episode_id"]), hide_index=True, width="stretch")
-
-# ---------- Onglet 3 : Vigie, l'agent IA ----------
-with vigie:
-    client = creer_client()
-    entete, _ = st.columns([3, 1])
-    with entete:
-        st.subheader("Vigie veille sur 32 ans d'archives")
-        st.markdown(":gray[Posez une question en français. Vigie choisit ses outils, interroge le Gold, "
-                    "puis répond avec les vrais chiffres, sans les inventer. Elle voit toutes les années "
-                    "et les deux méthodes, pas seulement les réglages de gauche.]")
-    if client is None:
-        st.info("Vigie a besoin d'une clé Mistral : ajoutez `MISTRAL_API_KEY=...` dans le fichier `.env` "
-                "à la racine du dépôt (clé sur console.mistral.ai).", icon=":material/key:")
-    else:
-        if "messages" not in st.session_state:
-            st.session_state.messages = []
-        AVATARS = {"user": ":material/person:", "assistant": ":material/radar:"}
-
-        question = None
-        if not st.session_state.messages:
-            question = st.pills("Pour commencer", [
-                "Quelles sont les 5 canicules les plus intenses depuis 2015 ?",
-                "Combien de canicules par année entre 2000 et 2022 ?",
-                "Quels départements ont le plus de vagues de froid ?",
-            ], label_visibility="collapsed")
-
-        for m in st.session_state.messages:
-            with st.chat_message(m["role"], avatar=AVATARS[m["role"]]):
-                st.markdown(m["content"])
-
-        saisie = st.chat_input("Demandez à Vigie…", submit_mode="disable")
-        question = saisie or question
-        if question:
-            with st.chat_message("user", avatar=AVATARS["user"]):
-                st.markdown(question)
-            with st.chat_message("assistant", avatar=AVATARS["assistant"]):
-                with st.spinner("Vigie fouille le Gold…"):
-                    try:
-                        reponse, utilises = repondre(client, episodes, st.session_state.messages, question)
-                    except Exception as e:  # erreur reseau, cle invalide, abonnement, quota...
-                        texte = str(e)
-                        if "402" in texte or "billing" in texte:
-                            reponse = ("**Le compte Mistral n'a pas d'abonnement API actif.** Sur console.mistral.ai, "
-                                       "section *Billing*, activez l'offre gratuite *Experiment* (ou ajoutez un "
-                                       "moyen de paiement), puis reposez la question.")
-                        elif "403" in texte or "tier_not_allowed" in texte:
-                            reponse = ("**Ce modèle n'est pas inclus dans votre abonnement Mistral.** Ajoutez "
-                                       "`MISTRAL_MODELE=mistral-small-latest` dans le fichier `.env`, puis relancez la page.")
-                        elif "401" in texte:
-                            reponse = "**Clé Mistral refusée.** Vérifiez `MISTRAL_API_KEY` dans le fichier `.env`."
-                        else:
-                            reponse = f"Mistral a refusé la demande : {texte}"
-                        utilises = []
-                st.markdown(reponse)
-                if utilises:
-                    with st.expander("Comment Vigie a trouvé", icon=":material/manage_search:"):
-                        st.json(utilises)
-            st.session_state.messages += [{"role": "user", "content": question},
-                                          {"role": "assistant", "content": reponse}]

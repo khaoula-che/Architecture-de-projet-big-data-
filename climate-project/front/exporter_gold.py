@@ -1,7 +1,7 @@
 """
 exporter_gold.py - Copie les episodes du Gold (Iceberg) dans un petit fichier pour le front.
 
-Pourquoi : le front (Streamlit) et l'agent IA lisent un simple fichier Parquet avec pandas,
+Pourquoi : le front (Streamlit) lit un simple fichier Parquet avec pandas,
 sans lancer Spark a chaque affichage. Le Gold reste la reference : on le relit, on ne le modifie pas.
 
 Entree  : lake.gold.episodes (catalogue hybride D47 : seuil B, sinon seuil A)
