@@ -10,7 +10,7 @@ apiVersion: v3.0.2
 kind: DataContract
 id: gold-episodes-extremes
 name: Gold - episodes extremes, records et validation
-version: 1.6.1
+version: 1.7.0
 status: active
 domain: climat
 dataProduct: extremes-climatiques-france
@@ -222,6 +222,25 @@ schema:
           SELECT COUNT(*) FROM gold_validation_records
           WHERE 'KO' IN (coherence_tx, coherence_tn, concordance_tx, concordance_tn)
         mustBe: 0
+
+slaProperties:
+  - property: frequency
+    value: 1
+    unit: d
+    description: "Cible si les données arrivaient chaque jour ; aujourd'hui, Gold republié à chaque exécution de la chaîne (à la demande)"
+  - property: latency
+    value: 10
+    unit: min
+    description: "Recalcul complet depuis la zone brute (--rejouer) en moins de 10 min ; mesuré : environ 3 min"
+  - property: completeness
+    value: 0
+    description: "0 ligne perdue entre Bronze et Silver, 0 batch en ECHEC"
+  - property: accuracy
+    value: 35
+    description: "Au plus 35 KO de validation sur 32 008 records (niveau connu et documenté, 0,11 %)"
+  - property: retention
+    value: 2
+    description: "Les 2 dernières versions de chaque table Gold sont gardées (retour arrière possible)"
 
 servers:
   - server: local
