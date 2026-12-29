@@ -16,7 +16,8 @@ from pathlib import Path
 from pyspark.sql import functions as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "gold"))
-from build_gold import TABLE_SILVER, VALIDES, creer_spark, table_gold  # noqa: E402
+from build_gold import (EP, TABLE_SILVER, VALIDES, creer_spark, detecter,  # noqa: E402
+                        episodes_methode_b, table_gold)
 
 EVENEMENTS = [
     ("canicule", "Canicule d'aout 2003", "2003-08-01", "2003-08-15"),
@@ -31,9 +32,13 @@ MESURE = {"canicule": "tx", "vague_froid": "tn"}
 
 def main():
     spark = creer_spark()
-    a = spark.table(table_gold("episodes"))
-    b = spark.table(table_gold("episodes_methode_b"))
+    # D47 : le Gold publie la methode hybride ; A et B purs sont recalculees en memoire
     s = spark.table(table_gold("seuils_stations"))
+    complet = spark.table(TABLE_SILVER)
+    tol = EP["jours_manquants_toleres"]
+    a = detecter(complet, "canicule", EP["canicule"], tol).unionByName(
+        detecter(complet, "vague_froid", EP["vague_froid"], tol)).cache()
+    b = episodes_methode_b(complet, s, tol).cache()
     silver = spark.table(TABLE_SILVER).select("station_id", "date", "tx", "qc_tx", "tn", "qc_tn")
     alt = F.col("altitude").cast("double")
     classe = F.when(alt < 500, "1. moins de 500 m").when(alt < 1000, "2. 500 a 1000 m").otherwise("3. 1000 m et plus")

@@ -1,0 +1,7 @@
+type,chaine,nb_evenements,trouvees,sur,id_trouvees,verdict_canicule
+canicule,baseline,30,10,15,T01 T03 T07 T08 T09 T10 T12 T13 T14 T15,EGALITE
+canicule,ia_dbscan_iforest,44,10,15,T01 T02 T03 T06 T08 T09 T10 T12 T13 T14,EGALITE
+canicule,info_dbscan_simple,44,10,15,T01 T02 T03 T07 T08 T09 T10 T12 T13 T14,EGALITE
+vague_froid,baseline,41,2,2,T16 T17,EGALITE
+vague_froid,ia_dbscan_iforest,83,2,2,T16 T17,EGALITE
+vague_froid,info_dbscan_simple,83,2,2,T16 T17,EGALITE

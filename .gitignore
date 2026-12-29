@@ -5,3 +5,5 @@ climate-project/data/
 __pycache__/
 ~$*
 docs/*.docx
+# Cle Mistral du front : jamais sur GitHub
+.env

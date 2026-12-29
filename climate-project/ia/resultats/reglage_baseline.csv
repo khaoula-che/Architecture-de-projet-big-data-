@@ -1,0 +1,15 @@
+type,seuil_pct,nb_evenements,trouvees,sur,id_trouvees
+canicule,2,30,4,8,R04 R05 R06 R08
+canicule,5,18,4,8,R04 R05 R06 R08
+canicule,10,12,4,8,R04 R05 R06 R08
+canicule,15,8,4,8,R04 R05 R06 R08
+canicule,20,5,4,8,R04 R05 R06 R08
+canicule,30,3,3,8,R04 R06 R08
+canicule,40,3,3,8,R04 R06 R08
+vague_froid,2,87,8,11,R09 R11 R12 R13 R14 R15 R16 R18
+vague_froid,5,51,9,11,R09 R11 R12 R13 R14 R15 R16 R17 R18
+vague_froid,10,40,9,11,R09 R10 R11 R12 R13 R14 R16 R17 R18
+vague_froid,15,32,9,11,R09 R10 R11 R12 R13 R14 R16 R17 R18
+vague_froid,20,27,8,11,R10 R11 R12 R13 R14 R16 R17 R18
+vague_froid,30,20,9,11,R10 R11 R12 R13 R14 R15 R16 R17 R18
+vague_froid,40,12,8,11,R09 R10 R11 R12 R13 R14 R16 R17
