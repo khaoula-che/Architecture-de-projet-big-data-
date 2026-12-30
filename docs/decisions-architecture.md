@@ -136,6 +136,12 @@
 | D49 | **Interface d'exploration** (`climate-project/front/`) : application Streamlit (`app.py`) avec bande des 32 années, chiffres clés, carte des stations et palmarès des épisodes ; export du Gold (`exporter_gold.py` → `data/front/episodes.parquet`, relu avec pandas sans Spark) ; un seul catalogue, le catalogue hybride D47. Pas d'agent conversationnel : l'onglet d'agent IA (API externe et clé) a été retiré | Interface testée sur 2 888 stations : 17 049 canicules (1 922 stations) et 36 570 vagues de froid (2 362 stations), comme D47. Sans agent, l'interface marche sans clé d'API ni service extérieur pour les données. Limite connue : la date affichée pour un record est celle du début de l'épisode. |
 | D50 | **Contrats vérifiés par `datacontract-cli`** (`datacontract lint`, format ODCS v3) en local et dans GitHub Actions, avant les tests ; textes des contrats mis à jour (2 888 stations, D42, D45, D47) : Bronze 1.0.1, Silver 1.3.1, Gold 1.6.1 (dernier chiffre = texte seul) | Le contrat Gold ne pouvait pas être lu par un programme (`\'` interdit dans un texte YAML entre guillemets, ligne 109) ; après correction, 3 contrats valides. `lint` vérifie les fichiers, pas les données : les données restent vérifiées par les contrôles de la chaîne et les tests. CI #39 à #42 vertes. |
 
+## Exploitation (30/12) — PR #6 (7fc5647)
+
+| # | Décision | Justification (preuve mesurée) |
+|---|---|---|
+| D51 | **Exploitation documentée** : SLA du Gold dans son contrat (bloc `slaProperties`, contrat Gold 1.7.0 : fraîcheur 1 jour, recalcul complet en moins de 10 min, 0 ligne perdue, au plus 35 KO, 2 versions gardées) ; trois alertes (signal, seuil, responsable, action) et un runbook dans le dossier (partie 10) ; plan d'exécution du Gold régénéré (`mesures/resultats/plan_gold.txt`) et annoté (partie 8) | Demandé par le cours (S4) : un SLA écrit, des alertes avec un responsable et une procédure de reprise. Les seuils reprennent les valeurs mesurées (recalcul `--rejouer` d'environ 3 min, perdues = 0, 35 KO), sans les élargir. `datacontract lint` valide le contrat 1.7.0 ; CI #46 verte. |
+
 ## Points à réévaluer au passage à l'échelle
 - **Définition des épisodes (D19)** : méthode B faite (D42) ; reste la méthode C (Météo-France) pour la canicule.
 - **Publication du Gold (D27)** : faite, Gold en Iceberg (D45).
